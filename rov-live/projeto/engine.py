@@ -187,6 +187,17 @@ def capture_worker(source, buffer, metadata, lock, stop, messages, control=None)
                     _status(messages, text, "fail")
                 return
             _status(messages, text, "info")
+        elif source.kind == "window":
+            from window_capture import WindowCapture
+            cap = WindowCapture(source.value, source.dshow_index if source.dshow_index > 0 else 0,
+                                source.fps)
+            if not cap.isOpened():
+                _status(messages, (cap.error or "Não foi possível abrir a janela.") +
+                        " Clique em Atualizar lista e escolha a janela de novo.", "fail")
+                return
+            _status(messages, "Janela aberta (método: " + cap.mode + "). " +
+                    ("Mantenha a janela visível, sem outra por cima." if cap.mode == "tela" else
+                     "Pode ficar atrás do ROV Live, mas não minimizada."), "info")
         elif source.kind == "stream":
             cap = cv2.VideoCapture(source.value, cv2.CAP_FFMPEG,
                 [cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, 5000, cv2.CAP_PROP_READ_TIMEOUT_MSEC, 2000])
@@ -244,6 +255,8 @@ def capture_worker(source, buffer, metadata, lock, stop, messages, control=None)
                     base = 0.
                     continue
                 _status(messages, "Fim do arquivo." if source.kind == "file" else
+                        (getattr(cap, "error", "") or "A janela não respondeu.") + " Clique em Reconectar."
+                        if source.kind == "window" else
                         "Sinal perdido. Confira a conexão e clique em Reconectar.", "fail")
                 break
             if source.kind == "file":

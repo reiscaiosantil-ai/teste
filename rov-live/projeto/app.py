@@ -25,7 +25,7 @@ from processing import Settings
 import capture_devices
 from rov_ai import list_adapters, adapter_label
 
-VERSION = "0.3.14"
+VERSION = "0.3.15"
 
 STYLE = """
 QWidget { background: #0b1420; color: #d9e6ef; font-family: 'Segoe UI'; font-size: 13px; }
@@ -221,7 +221,8 @@ class Window(QMainWindow):
         self.source_form = form
         source_layout.addLayout(form)
         self.kind = fit(QComboBox())
-        self.kind.addItems(["Placa de captura", "Arquivo de vídeo", "Câmera IP (RTSP)"])
+        self.kind.addItems(["Placa de captura", "Arquivo de vídeo", "Câmera IP (RTSP)",
+                            "Janela do computador"])
         form.addRow("Entrada", self.kind)
         self.device = fit(QComboBox())
         self.device.setToolTip("Dispositivos de vídeo encontrados no Windows, pelo nome. "
@@ -244,6 +245,14 @@ class Window(QMainWindow):
         device_buttons.addWidget(self.refresh_devices_btn)
         device_buttons.addWidget(self.diagnose_btn)
         form.addRow(self.device_buttons)
+        self.window = fit(QComboBox())
+        self.window.setToolTip("Janelas abertas neste computador (por exemplo, QGroundControl). "
+                               "A janela não pode estar minimizada. Deixe o vídeo ocupando a janela "
+                               "inteira: tudo o que aparece nela é tratado.")
+        form.addRow("Janela", self.window)
+        self.refresh_windows_btn = fit(QPushButton("Atualizar lista"))
+        self.refresh_windows_btn.clicked.connect(self.refresh_windows)
+        form.addRow(self.refresh_windows_btn)
         self.path = fit(QLineEdit())
         self.path.setPlaceholderText("Arquivo ou URL")
         form.addRow("Endereço", self.path)
@@ -735,10 +744,15 @@ class Window(QMainWindow):
         form.setRowVisible(self.device, capture)
         form.setRowVisible(self.index, capture and self.device.currentData() is None)
         form.setRowVisible(self.device_buttons, capture)
-        form.setRowVisible(self.path, not capture)
+        is_window = self.kind.currentIndex() == 3
+        form.setRowVisible(self.window, is_window)
+        form.setRowVisible(self.refresh_windows_btn, is_window)
+        if is_window and self.window.count() == 0:
+            self.refresh_windows()
+        form.setRowVisible(self.path, not capture and not is_window)
         form.setRowVisible(self.browse, is_file)
         form.setRowVisible(self.loop, is_file)
-        self.capture_options.setVisible(capture)
+        self.capture_options.setVisible(capture or is_window)  # resolution applies to windows too
         for widget in [self.device, self.backend, self.fourcc]:
             widget.setEnabled(capture)
         self.index.setEnabled(capture and self.device.currentData() is None)
@@ -752,8 +766,25 @@ class Window(QMainWindow):
         if name:
             self.path.setText(name)
 
+    def refresh_windows(self):
+        """List the windows of other programs; keep the previous choice."""
+        import window_capture
+        wanted = self.window.currentText() or str(self.preferences.value("window_title", ""))
+        self.window.clear()
+        for item in window_capture.list_windows(os.getpid()):
+            self.window.addItem(item["title"], item["handle"])
+        if self.window.count() == 0:
+            self.window.setPlaceholderText("Nenhuma janela encontrada" if window_capture.available()
+                                           else "Disponível apenas no Windows")
+        index = self.window.findText(wanted)
+        if index < 0:  # QGroundControl first when nothing was chosen before.
+            index = next((i for i in range(self.window.count())
+                          if "qgroundcontrol" in self.window.itemText(i).lower()), 0)
+        if self.window.count():
+            self.window.setCurrentIndex(index)
+
     def connect_source(self):
-        kind = ["capture", "file", "stream"][self.kind.currentIndex()]
+        kind = ["capture", "file", "stream", "window"][self.kind.currentIndex()]
         device = self.device.currentData() if kind == "capture" else None
         value = str(self.index.value()) if kind == "capture" else self.path.text().strip()
         named = {}
@@ -763,6 +794,14 @@ class Window(QMainWindow):
             chosen = msmf if self.backend.currentText() == "Media Foundation" and msmf >= 0 else dshow
             value = str(chosen if chosen >= 0 else msmf)
             named = dict(device_name=device["name"], dshow_index=dshow, msmf_index=msmf)
+        if kind == "window":
+            value = self.window.currentText()
+            if not value:
+                QMessageBox.warning(self, "Janela", "Abra o programa (por exemplo, QGroundControl), "
+                                    "clique em Atualizar lista e escolha a janela.")
+                return
+            named = dict(dshow_index=int(self.window.currentData() or 0))
+            self.preferences.setValue("window_title", value)
         if kind == "file" and not Path(value).is_file():
             QMessageBox.warning(self, "Arquivo", "Selecione um arquivo de vídeo existente.")
             return

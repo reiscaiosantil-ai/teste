@@ -665,3 +665,20 @@ véu e 22,88 FPS com véu 90 % (+3 a 4 ms no estágio 2). 104 testes passam.
   ser menor. Em água limpa o efeito é pequeno.
 - Paredes claras e uniformes do tanque podem ser lidas como véu; o
   contraste em torno delas aumenta, sem escurecê-las.
+
+# 0.3.15: janela de outro programa como fonte (QGroundControl)
+
+Pedido durante o teste no tanque: o vídeo do BlueROV aparece no
+QGroundControl, no mesmo computador. **Não validada no Windows**: as
+chamadas ao sistema (`projeto/window_capture.py`, só `ctypes` + NumPy, sem
+dependência nova) não puderam ser executadas no servidor de desenvolvimento.
+
+- Entrada nova "Janela do computador": lista as janelas visíveis pelo título
+  (QGroundControl pré-selecionado) e lembra a última escolha.
+- Dois métodos, escolhidos ao conectar e mostrados no status: "janela"
+  (`PrintWindow` com conteúdo completo; funciona com a janela coberta) e
+  "tela" (cópia da tela na área da janela; exige janela visível). Se o
+  primeiro devolver preto por 1 s e a tela tiver imagem, troca sozinho.
+- A janela não pode estar minimizada. Tudo o que aparece nela é tratado.
+- A resolução em "Opções de captura" vale também para janelas.
+- 108 testes passam (motor com janela simulada, busca da janela, interface).

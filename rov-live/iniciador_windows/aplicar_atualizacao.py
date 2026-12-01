@@ -1,14 +1,14 @@
-"""Local-only update of an existing ROV Live IA 0.3.2 – 0.3.13 installation."""
+"""Local-only update of an existing ROV Live IA 0.3.2 – 0.3.14 installation."""
 import ast
 import os
 from pathlib import Path
 import shutil
 import tempfile
 
-VERSION = '0.3.14'
+VERSION = '0.3.15'
 NAMES = ['app.py', 'engine.py', 'processing.py', 'rov_ai.py', 'live_ai.py',
          'export_video.py', 'temporal_restore.py', 'capture_devices.py', 'benchmark_live.py',
-         'auto_visual.py', 'stabilize.py', 'performance.py', 'veil.py']
+         'auto_visual.py', 'stabilize.py', 'performance.py', 'veil.py', 'window_capture.py']
 
 
 def install(root):
@@ -40,7 +40,7 @@ def install(root):
             os.replace(temp, target / name)
             installed.append(name)
         (root / 'VERSAO_ROV_LIVE.txt').write_text(
-            f'{VERSION} — remocao fisica do veu da agua e visual Maxima visibilidade\n',
+            f'{VERSION} — captura de janela (QGroundControl) e remocao do veu da agua\n',
             encoding='utf-8')
     except Exception:
         for name in installed:
