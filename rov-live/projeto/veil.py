@@ -26,7 +26,7 @@ def _box(image, radius):
 
 
 class VeilRemover:
-    def __init__(self, tau=1., max_gain=2.5, max_exposure=1.6):
+    def __init__(self, tau=1., max_gain=2.1, max_exposure=1.4):
         self.tau, self.max_gain, self.max_exposure = tau, max_gain, max_exposure
         self.reset()
 
@@ -101,7 +101,7 @@ class VeilRemover:
         exposure = float(np.clip(before / max(after, 8.), 1., self.max_exposure))
         # Never push the bright end into clipping: a blown-out target is lost.
         bright = float(np.percentile(restored[::2, ::2], 99))
-        exposure = max(1., min(exposure, 235. / max(bright, 1.)))
+        exposure = max(1., min(exposure, 215. / max(bright, 1.)))
         if self.exposure is None:
             self.exposure = exposure
         else:
@@ -114,6 +114,24 @@ class VeilRemover:
         return out
 
 
+def soft_highlights(reference, output, knee=.5, ceiling=250.):
+    """Keep gradation in bright areas (0.3.17). The brightening of each pixel
+    is `output − reference`; the room it has is `ceiling − reference`. Up to
+    `knee` of that room nothing changes; beyond it the brightening is rolled
+    off smoothly, so a pixel approaches the ceiling but never reaches it and
+    differences that exist in the input survive instead of clipping to
+    white. Darkening is untouched. Monotonic: no tone inversion."""
+    ref = reference.astype(np.float32)
+    change = output.astype(np.float32) - ref
+    room = np.maximum(ceiling - ref, 1.)
+    free = room * knee
+    rest = room - free
+    over = np.maximum(change - free, 0.)
+    rolled = rest * (1 - np.exp(-over / rest))
+    change = np.minimum(change, free) + rolled
+    return np.clip(np.rint(ref + change), 0, 255).astype(np.uint8)
+
+
 def restore(remover, frame, correction, strength, amount, dt=1 / 30):
     """Network correction plus optional veil removal on the working frame.
     Returns (output, correction for the fine-detail stage, its strength).
@@ -124,4 +142,7 @@ def restore(remover, frame, correction, strength, amount, dt=1 / 30):
             return frame, None, strength
         return RovAI.apply(frame, correction, strength), correction, strength
     merged = remover.merged(frame, correction, strength, amount * min(1., strength / .8), dt)
-    return apply_affine(frame, merged, 1.), merged, 1.
+    # Higher noise protection than the network alone: the extra gain would
+    # otherwise outline compression blocks. The fine-detail stage gets only
+    # part of the gain for the same reason.
+    return apply_affine(frame, merged, 1., protect=2.5), merged, .6

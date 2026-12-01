@@ -25,7 +25,7 @@ from processing import Settings
 import capture_devices
 from rov_ai import list_adapters, adapter_label
 
-VERSION = "0.3.16"
+VERSION = "0.3.17"
 
 STYLE = """
 QWidget { background: #0b1420; color: #d9e6ef; font-family: 'Segoe UI'; font-size: 13px; }
@@ -58,7 +58,7 @@ VISUALS = [("Automático", (35, 0, 30, 50, 30, 15, 50)),
            ("Natural", (35, 0, 30, 50, 30, 15, 0)),
            ("Mais detalhe", (45, 0, 30, 70, 25, 35, 0)),
            ("Cores vivas", (35, 0, 90, 40, 30, 15, 0)),
-           ("Máxima visibilidade", (45, 0, 40, 70, 35, 35, 90))]
+           ("Máxima visibilidade", (45, 0, 40, 60, 45, 20, 75))]
 
 
 def compact_form(parent=None):
@@ -272,6 +272,9 @@ class VideoPanel(QWidget):
         view = self.rect().adjusted(8, 42, -8, -10)
         if self.image is not None:
             size = self.image.size().scaled(view.size(), Qt.AspectRatioMode.KeepAspectRatio)
+            # Smooth scaling: enlarging with the default (nearest pixel)
+            # turns every source pixel into a visible square.
+            painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
             x, y = view.x() + (view.width() - size.width()) // 2, view.y() + (view.height() - size.height()) // 2
             # Let the paint engine scale while drawing; no scaled copy per paint.
             painter.drawImage(QRect(x, y, size.width(), size.height()), self.image)

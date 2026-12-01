@@ -13,7 +13,7 @@ import numpy as np
 from rov_ai import RovAI, resize_channels, detail_gain
 from auto_visual import AutoVisual
 from stabilize import Stabilizer
-from veil import VeilRemover, restore
+from veil import VeilRemover, restore, soft_highlights
 from processing import finish_ai, detail_layers, apply_detail
 from temporal_restore import (TemporalRestorer, working_frame, lift_change,
                               pixel_grid, flow_map)
@@ -287,6 +287,8 @@ class LiveAI:
                                                settings.ai_contrast * settings.strength, dt)
                 output = self.temporal.clarify(output, clarity, dt)
                 output = finish_ai(output, settings.ai_noise, 0., settings.ai_specks)
+                if dehaze > 0:
+                    output = soft_highlights(frame, output)
                 info.update(ai_state='temporal', ai_reason='waiting',
                             processor='Restauração temporal • aguardando a IA')
                 output = lift_change(original, frame, output)
@@ -314,6 +316,8 @@ class LiveAI:
                                            settings.ai_contrast * settings.strength, dt)
             output = self.temporal.clarify(output, clarity, dt)
             output = finish_ai(output, settings.ai_noise, 0., settings.ai_specks)
+            if dehaze > 0:
+                output = soft_highlights(frame, output)
             output = lift_change(original, frame, output)
             # Fine detail finer than the working resolution gets the network's
             # contrast gain (affine correction), then the halo-free sharpening.
@@ -329,6 +333,8 @@ class LiveAI:
                                            settings.ai_contrast * settings.strength, dt)
             output = self.temporal.clarify(output, clarity, dt)
             output = finish_ai(output, settings.ai_noise, 0., settings.ai_specks)
+            if dehaze > 0:
+                output = soft_highlights(frame, output)
             output = lift_change(original, frame, output)
             output = apply_detail(output, job['detail'])
         else:

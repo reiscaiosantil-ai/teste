@@ -695,3 +695,19 @@ Pedido durante o teste no tanque. **Não validada no Windows.**
   linha de FPS no canto. Aparecem ao mover o mouse e somem, com o cursor,
   após ~3 s.
 - 109 testes passam.
+
+# 0.3.17: imagem menos pixelada e sem estouro
+
+Relato do teste no tanque: imagem "pixelada e estourada". Ajustada **sem
+imagem do tanque** e não validada no Windows.
+
+- `veil.soft_highlights`: o clareamento de cada ponto é contido ao se
+  aproximar do limite (joelho em 50 % da folga, teto 250), monotônico; a
+  gradação da entrada sobrevive em vez de virar branco. Só com véu > 0.
+- Véu: ganho máximo 2,5 → 2,1, exposição máxima 1,6 → 1,4 (percentil 99
+  até 215), proteção de ruído 1,5 → 2,5 σ e 60 % do ganho no detalhe fino.
+- Painéis de vídeo ampliam com interpolação suave (antes, vizinho mais
+  próximo: cada ponto virava um quadrado em tela grande).
+- "Máxima visibilidade": véu 75 %, contraste 60 %, ruído 45 %, nitidez 20 %.
+  Automático: véu 20–70 %.
+- 110 testes passam. A bancada sintética não foi repetida nesta rodada.

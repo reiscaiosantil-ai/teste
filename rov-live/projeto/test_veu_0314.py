@@ -26,7 +26,7 @@ def test_veil_removal_restores_contrast_without_amplifying_flat_noise():
     truth, hazy = veiled_scene()
     remover = veil.VeilRemover()
     out, correction, strength = veil.restore(remover, hazy, None, .8, .9)
-    assert correction.shape == (144, 256, 6) and strength == 1.
+    assert correction.shape == (144, 256, 6) and strength == .6
     assert contrast(out) > contrast(hazy) * 1.5          # veil removed
     assert contrast(out) < contrast(truth) * 1.25        # bounded: no over-shoot
     # Structure follows the truth better than the veiled input does not lose it.
@@ -64,7 +64,7 @@ def test_merged_map_equals_network_then_veil_and_gain_is_bounded():
     network[:, :, :3] = .25
     network[:, :, 3:] = -12
     merged = veil.VeilRemover().merged(hazy, network, .8, .9)
-    assert float(merged[:, :, :3].max()) <= (1 + .25 * .8) * 2.5 * 1.6 - 1 + 1e-3
+    assert float(merged[:, :, :3].max()) <= (1 + .25 * .8) * 2.1 * 1.4 - 1 + 1e-3
     one = rov_ai.apply_affine(hazy, merged, 1., protect=0)
     step = rov_ai.apply_affine(hazy, network, .8, protect=0)
     two = rov_ai.apply_affine(step, veil.VeilRemover().correction(step, .9), 1., protect=0)
@@ -110,3 +110,17 @@ def test_exporter_path_accepts_veil_removal():
     for _ in range(3):
         out = enhancer.process(hazy, settings, 1 / 30)
     assert out.shape == hazy.shape and contrast(out) > contrast(hazy) * 1.3
+
+
+def test_soft_highlights_never_clip_and_keep_input_gradation():
+    ramp = np.tile(np.linspace(120, 240, 256, dtype=np.float32), (32, 1))
+    reference = cv2.merge([ramp, ramp, ramp]).astype(np.uint8)
+    blown = cv2.convertScaleAbs(reference, alpha=1.8)            # clips to 255 on the right
+    assert int((blown == 255).sum()) > 0
+    out = veil.soft_highlights(reference, blown)
+    assert int(out.max()) < 252
+    row = out[0, :, 0].astype(int)
+    assert np.all(np.diff(row) >= 0) and row[-1] - row[150] >= 8   # still a ramp where blown was flat
+    assert np.array_equal(out[:, :20], blown[:, :20]) or int(np.abs(out[:, :20].astype(int) - blown[:, :20]).max()) <= 12
+    darker = cv2.subtract(reference, (40, 40, 40, 0))
+    assert np.array_equal(veil.soft_highlights(reference, darker), darker)   # darkening untouched

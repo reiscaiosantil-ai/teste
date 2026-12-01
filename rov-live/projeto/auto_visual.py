@@ -57,7 +57,7 @@ def targets(span, noise, median, particles=0.):
         'ai_noise': float(np.clip(.2 + .35 * grain, .2, .55)),
         # 0.3.14: veil removal follows the measured haze. In clear water the
         # dark-channel estimate itself finds little veil, so this is safe.
-        'ai_dehaze': float(np.clip(.35 + .45 * veil - .2 * grain, .25, .8)),
+        'ai_dehaze': float(np.clip(.3 + .4 * veil - .2 * grain, .2, .7)),
     }
 
 

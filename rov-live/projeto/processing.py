@@ -107,6 +107,9 @@ class Enhancer:
                                                  settings.ai_contrast * settings.strength, dt)
                 enhanced = self.temporal.clarify(enhanced, settings.ai_restore * settings.strength, dt)
                 enhanced = finish_ai(enhanced, settings.ai_noise, 0., settings.ai_specks)
+                if settings.ai_dehaze > 0:
+                    from veil import soft_highlights
+                    enhanced = soft_highlights(work, enhanced)
                 from rov_ai import detail_gain
                 result = detail_gain(lift_change(frame, work, enhanced), frame, correction_ai,
                                      detail_strength)
