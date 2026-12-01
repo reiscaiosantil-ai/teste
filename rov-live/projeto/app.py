@@ -25,7 +25,7 @@ from processing import Settings
 import capture_devices
 from rov_ai import list_adapters, adapter_label
 
-VERSION = "0.3.15"
+VERSION = "0.3.16"
 
 STYLE = """
 QWidget { background: #0b1420; color: #d9e6ef; font-family: 'Segoe UI'; font-size: 13px; }
@@ -130,7 +130,112 @@ class VideoPanel(QWidget):
         self.title, self.accent = title, accent
         self.image = None
         self.overlay = "Aguardando conexão"
+        self.immersive = False      # 0.3.16: picture only, edge to edge
+        self.hud_items = None       # callable -> [(icon, label, callback, active)]
+        self.hud_text = None        # callable -> short telemetry line
+        self.hud_seen = 0.          # last mouse movement (perf_counter)
+        self.hud_zones = []
+        self.on_double_click = None
         self.setMinimumSize(220, 200)
+        self.setMouseTracking(True)
+
+    def hud_opacity(self):
+        """1 while the mouse moved recently, then a short fade to 0."""
+        idle = time.perf_counter() - self.hud_seen
+        return float(min(1., max(0., (3.3 - idle) / .8)))
+
+    def mouseMoveEvent(self, event):
+        if self.immersive:
+            self.hud_seen = time.perf_counter()
+            self.unsetCursor()
+            self.update()
+
+    def mousePressEvent(self, event):
+        if self.immersive and self.hud_opacity() > .3:
+            for zone, callback in self.hud_zones:
+                if zone.contains(event.position().toPoint()):
+                    self.hud_seen = time.perf_counter()
+                    callback()
+                    self.update()
+                    return
+        if self.immersive:
+            self.mouseMoveEvent(event)
+
+    def draw_icon(self, painter, kind, box, active):
+        """Thin-line technical glyphs; nothing opaque over the picture."""
+        x, y, s = box.x(), box.y(), box.width()
+        if kind == "power":
+            painter.drawEllipse(x + 1, y + 1, s - 2, s - 2)
+            if active:
+                painter.setBrush(painter.pen().color())
+                painter.drawPie(x + 1, y + 1, s - 2, s - 2, 90 * 16, 180 * 16)
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+        elif kind == "sliders":
+            for row, knob in enumerate((.3, .7, .45)):
+                line = y + 2 + row * (s - 4) // 2
+                painter.drawLine(x, line, x + s, line)
+                painter.drawRect(x + int(s * knob) - 1, line - 2, 3, 4)
+        elif kind == "split":
+            painter.drawRect(x, y + 2, s, s - 4)
+            painter.drawLine(x + s // 2, y, x + s // 2, y + s)
+            if active:
+                painter.fillRect(x + 1, y + 3, s // 2 - 1, s - 5, painter.pen().color())
+        elif kind == "exit":
+            c = s // 3
+            for cx, cy, dx, dy in ((x, y, 1, 1), (x + s, y, -1, 1), (x, y + s, 1, -1), (x + s, y + s, -1, -1)):
+                painter.drawLine(cx + dx * c, cy, cx + dx * c, cy + dy * c)
+                painter.drawLine(cx, cy + dy * c, cx + dx * c, cy + dy * c)
+
+    def draw_hud(self, painter):
+        opacity = self.hud_opacity()
+        self.hud_zones = []
+        if opacity <= 0:
+            self.setCursor(Qt.CursorShape.BlankCursor)
+            return
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+        font = QFont("Consolas", 9)
+        font.setStyleHint(QFont.StyleHint.Monospace)
+        font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 1.2)
+        painter.setFont(font)
+        metrics = painter.fontMetrics()
+        items = self.hud_items() if self.hud_items else []
+        icon, gap, pad, height = 14, 8, 14, 34
+        widths = [pad + icon + gap + metrics.horizontalAdvance(label) + pad for _, label, _, _ in items]
+        total = sum(widths)
+        left, top = (self.width() - total) // 2, self.height() - height - 22
+        line = QColor(101, 224, 197, int(150 * opacity))
+        painter.fillRect(QRect(left, top, total, height), QColor(6, 13, 21, int(105 * opacity)))
+        painter.setPen(line)
+        painter.drawRect(left, top, total - 1, height - 1)
+        x = left
+        for (kind, label, callback, active), width in zip(items, widths):
+            zone = QRect(x, top, width, height)
+            self.hud_zones.append((zone, callback))
+            if x > left:
+                painter.setPen(QColor(101, 224, 197, int(60 * opacity)))
+                painter.drawLine(x, top + 8, x, top + height - 9)
+            color = QColor(101, 224, 197, int(235 * opacity)) if active else \
+                QColor(215, 230, 239, int(215 * opacity))
+            painter.setPen(color)
+            self.draw_icon(painter, kind, QRect(x + pad, top + (height - icon) // 2, icon, icon), active)
+            painter.setPen(color)
+            painter.drawText(QRect(x + pad + icon + gap, top, width, height),
+                             Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, label)
+            x += width
+        text = self.hud_text() if self.hud_text else ""
+        if text:
+            painter.setPen(QColor(215, 230, 239, int(170 * opacity)))
+            painter.drawText(18, 28, text)
+
+    def mouseDoubleClickEvent(self, event):
+        if self.immersive and any(zone.contains(event.position().toPoint()) for zone, _ in self.hud_zones):
+            return self.mousePressEvent(event)   # fast clicks on a control
+        if self.on_double_click:
+            self.on_double_click()
+
+    def mouseDoubleClickEvent(self, event):
+        if self.on_double_click:
+            self.on_double_click()
 
     def set_frame(self, frame):
         h, w = frame.shape[:2]
@@ -149,6 +254,20 @@ class VideoPanel(QWidget):
 
     def paintEvent(self, event):
         painter = QPainter(self)
+        if self.immersive:
+            painter.fillRect(self.rect(), QColor("#000000"))
+            if self.image is not None:
+                size = self.image.size().scaled(self.size(), Qt.AspectRatioMode.KeepAspectRatio)
+                painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+                painter.drawImage(QRect((self.width() - size.width()) // 2,
+                                        (self.height() - size.height()) // 2,
+                                        size.width(), size.height()), self.image)
+            if self.image is None and self.overlay:
+                painter.setPen(QColor("#8da7b8"))
+                painter.setFont(QFont("Segoe UI", 12))
+                painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, self.overlay.splitlines()[0])
+            self.draw_hud(painter)
+            return
         painter.fillRect(self.rect(), QColor("#060d15"))
         view = self.rect().adjusted(8, 42, -8, -10)
         if self.image is not None:
@@ -194,7 +313,10 @@ class Window(QMainWindow):
         self.setCentralWidget(root)
         layout = QVBoxLayout(root)
         layout.setContentsMargins(20, 16, 20, 12)
+        self.root_layout = layout
+        self.vision = None          # saved state while the vision mode is on
         heading = QHBoxLayout()
+        self.heading_layout = heading
         title = QLabel("ROV / LIVE")
         title.setObjectName("brand")
         heading.addWidget(title)
@@ -414,6 +536,7 @@ class Window(QMainWindow):
         body.addWidget(scroll)
         right = QVBoxLayout()
         toolbar = QHBoxLayout()
+        self.toolbar_layout = toolbar
         self.panel_btn = QPushButton("Ocultar controles  [F9]")
         self.panel_btn.clicked.connect(self.toggle_panel)
         toolbar.addWidget(self.panel_btn)
@@ -424,6 +547,12 @@ class Window(QMainWindow):
         full = QPushButton("Tela cheia  [F11]")
         full.clicked.connect(self.toggle_fullscreen)
         toolbar.addWidget(full)
+        vision = QPushButton("Modo visão  [F10]")
+        vision.setObjectName("primary")
+        vision.setToolTip("Só a imagem tratada, em tela cheia, sem painéis. Esc, F10 ou duplo clique "
+                          "na imagem para sair. Espaço liga/desliga a melhoria para comparar.")
+        vision.clicked.connect(self.toggle_vision)
+        toolbar.addWidget(vision)
         reference = QPushButton("Segure: ver original")
         reference.pressed.connect(lambda: self.hold_original(True))
         reference.released.connect(lambda: self.hold_original(False))
@@ -442,6 +571,9 @@ class Window(QMainWindow):
         splitter = QSplitter(Qt.Orientation.Horizontal)
         splitter.addWidget(self.original)
         splitter.addWidget(self.enhanced)
+        self.enhanced.on_double_click = self.toggle_vision
+        self.enhanced.hud_items = self.vision_controls
+        self.enhanced.hud_text = lambda: "ROV / LIVE   " + self.metrics.text().split("|")[0].strip().upper()
         right.addWidget(splitter, 1)
         # Timeline: shown only while a video file is connected (0.3.8).
         self.timeline = QWidget()
@@ -501,7 +633,8 @@ class Window(QMainWindow):
         self.timer.start(16)
         QShortcut(QKeySequence("F11"), self, activated=self.toggle_fullscreen)
         QShortcut(QKeySequence("F9"), self, activated=self.toggle_panel)
-        QShortcut(QKeySequence("Escape"), self, activated=self.showNormal)
+        QShortcut(QKeySequence("F10"), self, activated=self.toggle_vision)
+        QShortcut(QKeySequence("Escape"), self, activated=self.leave_fullscreen)
         QShortcut(QKeySequence("Space"), self, activated=self.enabled.toggle)
 
     @staticmethod
@@ -616,6 +749,53 @@ class Window(QMainWindow):
         del blocker
         self.time_label.setText(f"{clock(position)} / {clock(duration)}" if duration else clock(position))
         self.play_btn.setText("▶  Continuar" if self.session.paused else "⏸  Pausar")
+
+    def leave_fullscreen(self):
+        if self.vision is not None:
+            self.toggle_vision()
+        else:
+            self.showNormal()
+
+    def toggle_vision(self):
+        """Vision mode (0.3.16): only the treated picture, full screen."""
+        if self.vision is None:
+            widgets = [self.status, self.panel, self.original, self.timeline, self.metrics,
+                       self.export_status]
+            for box in (self.heading_layout, self.toolbar_layout):
+                widgets += [box.itemAt(i).widget() for i in range(box.count()) if box.itemAt(i).widget()]
+            self.vision = {"hidden": [w for w in widgets if not w.isHidden()],
+                           "full": self.isFullScreen(), "maximized": self.isMaximized(),
+                           "margins": self.root_layout.contentsMargins()}
+            for widget in self.vision["hidden"]:
+                widget.hide()
+            self.root_layout.setContentsMargins(0, 0, 0, 0)
+            self.enhanced.immersive = True
+            self.enhanced.hud_seen = time.perf_counter() + 2   # shown ~5 s on entry
+            self.enhanced.show()
+            self.showFullScreen()
+        else:
+            state, self.vision = self.vision, None
+            self.enhanced.immersive = False
+            self.enhanced.unsetCursor()
+            self.root_layout.setContentsMargins(state["margins"])
+            for widget in state["hidden"]:
+                widget.show()
+            self.change_view(self.view.currentIndex())
+            if not state["full"]:
+                self.showMaximized() if state["maximized"] else self.showNormal()
+        self.enhanced.update()
+
+    def vision_controls(self):
+        """Translucent controls of the vision mode: (icon, label, action, active)."""
+        on = self.enabled.isChecked()
+        held = bool(getattr(self, "reference_held", False))
+        return [("power", "MELHORIA " + ("ON" if on else "OFF"), self.enabled.toggle, on),
+                ("sliders", "VISUAL  " + self.visual.currentText().upper(), self.next_visual, False),
+                ("split", "ORIGINAL", lambda: self.hold_original(not held), held),
+                ("exit", "SAIR  ESC", self.toggle_vision, False)]
+
+    def next_visual(self):
+        self.visual.setCurrentIndex((self.visual.currentIndex() + 1) % len(VISUALS))
 
     def toggle_panel(self):
         visible = not self.panel.isVisible()

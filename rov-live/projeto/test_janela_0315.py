@@ -2,6 +2,7 @@
 import multiprocessing as mp
 import queue
 import threading
+import time
 
 import numpy as np
 
@@ -87,5 +88,47 @@ def test_interface_offers_the_window_source(qapp=None):
         assert not window.source_form.isRowVisible(window.path)
         window.kind.setCurrentIndex(0)
         assert not window.source_form.isRowVisible(window.window)
+    finally:
+        window.close()
+
+
+def test_vision_mode_shows_only_the_treated_picture_and_restores():
+    import os
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+    import app as rov_app
+    application = QApplication.instance() or QApplication([])
+    window = rov_app.Window()
+    try:
+        window.show()
+        window.view.setCurrentIndex(2)              # only the original
+        window.panel.hide()                         # user had hidden the controls
+        window.toggle_vision()
+        assert window.isFullScreen() and window.enhanced.immersive
+        assert window.enhanced.isVisible() and not window.original.isVisible()
+        assert not window.status.isVisible() and not window.metrics.isVisible()
+        assert not window.panel_btn.isVisible()
+        window.enhanced.grab()                      # paints without a frame
+        window.enhanced.set_frame(np.zeros((90, 160, 3), np.uint8))
+        window.enhanced.grab()
+        # Translucent controls: drawn while the mouse moved, clickable, then gone.
+        panel = window.enhanced
+        assert panel.hud_opacity() == 1. and len(panel.hud_zones) == 4
+        labels = [label for _, label, _, _ in window.vision_controls()]
+        assert labels[0] == "MELHORIA ON" and labels[3].startswith("SAIR")
+        before = window.visual.currentIndex()
+        panel.hud_zones[1][1]()
+        assert window.visual.currentIndex() == (before + 1) % len(rov_app.VISUALS)
+        panel.hud_zones[0][1]()
+        assert not window.enabled.isChecked() and window.vision_controls()[0][1] == "MELHORIA OFF"
+        panel.hud_seen = time.perf_counter() - 10
+        panel.grab()
+        assert panel.hud_opacity() == 0. and panel.hud_zones == []
+        window.leave_fullscreen()                   # Esc
+        assert window.vision is None and not window.enhanced.immersive
+        assert not window.isFullScreen()
+        assert window.status.isVisible() and window.panel_btn.isVisible()
+        assert not window.panel.isVisible()         # stays as the user left it
+        assert window.original.isVisible() and not window.enhanced.isVisible()
     finally:
         window.close()

@@ -682,3 +682,16 @@ dependência nova) não puderam ser executadas no servidor de desenvolvimento.
 - A janela não pode estar minimizada. Tudo o que aparece nela é tratado.
 - A resolução em "Opções de captura" vale também para janelas.
 - 108 testes passam (motor com janela simulada, busca da janela, interface).
+
+# 0.3.16: modo visão (tela cheia só com a imagem tratada)
+
+Pedido durante o teste no tanque. **Não validada no Windows.**
+
+- Botão "Modo visão [F10]" ou duplo clique na imagem tratada: tela cheia,
+  só a imagem tratada, sem margens, título ou painéis. Esc/F10 sai e
+  devolve o layout anterior (inclusive painel oculto e modo de comparação).
+- Controles translúcidos desenhados sobre a imagem (linhas finas, sem
+  fundo opaco): MELHORIA ON/OFF, VISUAL (alterna), ORIGINAL e SAIR, mais uma
+  linha de FPS no canto. Aparecem ao mover o mouse e somem, com o cursor,
+  após ~3 s.
+- 109 testes passam.
