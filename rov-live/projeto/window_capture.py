@@ -58,15 +58,41 @@ def _api():
 
 
 def _dpi_aware():
-    """Coordinates in real pixels (otherwise a scaled desktop gives a shifted,
-    blurry crop). Harmless when it was already set."""
-    try:
-        ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
-    except Exception:
+    """Work in real screen pixels. With Windows display scaling (125 %, 150 %)
+    a process that is not DPI-aware receives a reduced, stretched picture of
+    other windows: everything looks blurred (seen in the first field test).
+    The process setting fails when something already fixed it, so the calling
+    thread is set too (Windows 10 1607+), which always applies."""
+    user32 = ctypes.windll.user32
+    for context in (-4, -3):          # per-monitor v2, then per-monitor
+        try:
+            user32.SetProcessDpiAwarenessContext.argtypes = [ctypes.c_void_p]
+            if user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(context)):
+                break
+        except Exception:
+            break
+    else:
         try:
             ctypes.windll.shcore.SetProcessDpiAwareness(2)
         except Exception:
             pass
+    for context in (-4, -3):
+        try:
+            user32.SetThreadDpiAwarenessContext.argtypes = [ctypes.c_void_p]
+            user32.SetThreadDpiAwarenessContext.restype = ctypes.c_void_p
+            if user32.SetThreadDpiAwarenessContext(ctypes.c_void_p(context)):
+                break
+        except Exception:
+            break
+
+
+def scale_percent(handle):
+    """Display scaling of the window's monitor (100 = none), 0 if unknown."""
+    try:
+        ctypes.windll.user32.GetDpiForWindow.argtypes = [ctypes.c_void_p]
+        return round(ctypes.windll.user32.GetDpiForWindow(ctypes.c_void_p(handle)) * 100 / 96)
+    except Exception:
+        return 0
 
 
 def list_windows(own_pid=None):

@@ -42,6 +42,9 @@ class FakeWindow:
     def isOpened(self):
         return True
 
+    def area(self):
+        return 0, 0, 400, 300
+
     def get(self, _):
         return 30.
 
@@ -69,7 +72,7 @@ def test_engine_reads_a_window_and_reports_its_loss(monkeypatch):
     texts = []
     while not messages.empty():
         texts.append(messages.get())
-    assert any(kind == "info" and "Janela aberta" in text for kind, text in texts)
+    assert any(kind == "info" and "Janela aberta: 400 × 300" in text for kind, text in texts)
     assert any(kind == "fail" and "fechada" in text for kind, text in texts)
 
 

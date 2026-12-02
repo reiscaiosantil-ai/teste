@@ -732,3 +732,18 @@ Pedido do usuário, como exceção consciente à regra de não inventar detalhe.
   suave: não há detalhe fino na origem para a rede refazer
   (`original_tratado_reconstruido.png`).
 - 113 testes passam.
+
+# 0.3.19: janela capturada em pontos reais
+
+Primeiro retorno do Windows: a captura de janela e o modo visão funcionam,
+mas a imagem saiu borrada mesmo em 1920 × 1080 (captura de tela de um
+navegador). Causa provável, **não confirmada**: escala de tela do Windows
+(125–150 %) entregando ao processo de captura uma imagem reduzida.
+
+- `window_capture._dpi_aware` agora define também o contexto de DPI da
+  thread de captura (sempre aplicável), além do processo.
+- O status mostra o tamanho capturado ("Janela aberta: L × A pontos").
+- Reproduzido aqui em texto nítido 1080p: o tratamento mantém as letras,
+  mas cria um brilho em volta delas (a diferença calculada em 640 × 360 é
+  ampliada). Limite conhecido para texto e botões; não corrigido.
+- 113 testes passam.

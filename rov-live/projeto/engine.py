@@ -195,7 +195,9 @@ def capture_worker(source, buffer, metadata, lock, stop, messages, control=None)
                 _status(messages, (cap.error or "Não foi possível abrir a janela.") +
                         " Clique em Atualizar lista e escolha a janela de novo.", "fail")
                 return
-            _status(messages, "Janela aberta (método: " + cap.mode + "). " +
+            area = cap.area()
+            size = f"{area[2]} × {area[3]} pontos" if area else "tamanho desconhecido"
+            _status(messages, "Janela aberta: " + size + " (método: " + cap.mode + "). " +
                     ("Mantenha a janela visível, sem outra por cima." if cap.mode == "tela" else
                      "Pode ficar atrás do ROV Live, mas não minimizada."), "info")
         elif source.kind == "stream":
