@@ -1,14 +1,14 @@
-"""Local-only update of an existing ROV Live IA 0.3.2 – 0.3.19 installation."""
+"""Local-only update of an existing ROV Live IA 0.3.2 – 0.3.20 installation."""
 import ast
 import os
 from pathlib import Path
 import shutil
 import tempfile
 
-VERSION = '0.3.20'
+VERSION = '0.3.21'
 NAMES = ['app.py', 'engine.py', 'processing.py', 'rov_ai.py', 'live_ai.py',
          'export_video.py', 'temporal_restore.py', 'capture_devices.py', 'benchmark_live.py',
-         'auto_visual.py', 'stabilize.py', 'performance.py', 'veil.py', 'window_capture.py', 'reconstruct.py']
+         'auto_visual.py', 'stabilize.py', 'performance.py', 'veil.py', 'window_capture.py', 'reconstruct.py', 'recorder.py']
 # 0.3.18: optional model of the experimental reconstruction (export only).
 MODELS = ['realesr_general_x4v3.onnx']
 
@@ -48,7 +48,7 @@ def install(root):
                 shutil.copy2(root / 'atualizacao' / 'models' / name, temp)
                 os.replace(temp, target / 'models' / name)
         (root / 'VERSAO_ROV_LIVE.txt').write_text(
-            f'{VERSION} — erro de inicializacao da captura mostra a causa real\n',
+            f'{VERSION} — gravacao ao vivo (tratado + original)\n',
             encoding='utf-8')
     except Exception:
         for name in installed:

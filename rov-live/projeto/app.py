@@ -25,7 +25,7 @@ from processing import Settings
 import capture_devices
 from rov_ai import list_adapters, adapter_label
 
-VERSION = "0.3.20"
+VERSION = "0.3.21"
 
 STYLE = """
 QWidget { background: #0b1420; color: #d9e6ef; font-family: 'Segoe UI'; font-size: 13px; }
@@ -180,6 +180,14 @@ class VideoPanel(QWidget):
             painter.drawLine(x + s // 2, y, x + s // 2, y + s)
             if active:
                 painter.fillRect(x + 1, y + 3, s // 2 - 1, s - 5, painter.pen().color())
+        elif kind == "rec":
+            painter.drawEllipse(x + 1, y + 1, s - 2, s - 2)
+            if active:
+                color = QColor(255, 86, 86, painter.pen().color().alpha())
+                painter.setBrush(color)
+                painter.setPen(color)
+                painter.drawEllipse(x + 4, y + 4, s - 8, s - 8)
+                painter.setBrush(Qt.BrushStyle.NoBrush)
         elif kind == "exit":
             c = s // 3
             for cx, cy, dx, dy in ((x, y, 1, 1), (x + s, y, -1, 1), (x, y + s, 1, -1), (x + s, y + s, -1, -1)):
@@ -556,6 +564,13 @@ class Window(QMainWindow):
                           "na imagem para sair. Espaço liga/desliga a melhoria para comparar.")
         vision.clicked.connect(self.toggle_vision)
         toolbar.addWidget(vision)
+        self.recorder = None
+        self.record_btn = QPushButton("●  Gravar  [R]")
+        self.record_btn.setToolTip("Grava o que está sendo exibido em dois arquivos MP4 sem áudio, na pasta "
+                                   "'gravacoes' ao lado de 'logs': a imagem tratada e a original do mesmo "
+                                   "momento. Clique de novo (ou R) para parar.")
+        self.record_btn.clicked.connect(self.toggle_record)
+        toolbar.addWidget(self.record_btn)
         reference = QPushButton("Segure: ver original")
         reference.pressed.connect(lambda: self.hold_original(True))
         reference.released.connect(lambda: self.hold_original(False))
@@ -661,6 +676,7 @@ class Window(QMainWindow):
         QShortcut(QKeySequence("F11"), self, activated=self.toggle_fullscreen)
         QShortcut(QKeySequence("F9"), self, activated=self.toggle_panel)
         QShortcut(QKeySequence("F10"), self, activated=self.toggle_vision)
+        QShortcut(QKeySequence("R"), self, activated=self.toggle_record)
         QShortcut(QKeySequence("Escape"), self, activated=self.leave_fullscreen)
         QShortcut(QKeySequence("Space"), self, activated=self.enabled.toggle)
 
@@ -812,6 +828,33 @@ class Window(QMainWindow):
                 self.showMaximized() if state["maximized"] else self.showNormal()
         self.enhanced.update()
 
+    def toggle_record(self):
+        """Start/stop the live recording (0.3.21)."""
+        if self.recorder is None:
+            if not self.session or self.current is None:
+                self.export_status.setText("Gravação: conecte uma fonte e aguarde a imagem antes de gravar.")
+                return
+            import recorder
+            self.recorder = recorder.Recorder(recorder.folder(capture_devices.log_dir()))
+            self.record_btn.setText("■  Parar  00:00")
+            self.export_status.setText("Gravando em " + str(self.recorder.paths["tratado"].parent))
+            return
+        active, self.recorder = self.recorder, None
+        paths = active.stop()
+        self.record_btn.setText("●  Gravar  [R]")
+        if active.error:
+            self.export_status.setText("Gravação interrompida: " + active.error)
+        elif paths:
+            lost = f" ({active.dropped} quadros repetidos por falta de CPU)" if active.dropped else ""
+            self.export_status.setText(f"Gravação salva ({active.seconds():.0f} s, sem áudio){lost}: " +
+                                       "  e  ".join(p.name for p in paths) + "  em  " + str(paths[0].parent))
+        else:
+            self.export_status.setText("Gravação vazia: nenhum quadro chegou enquanto gravava.")
+
+    def record_label(self):
+        seconds = int(self.recorder.seconds()) if self.recorder else 0
+        return f"{seconds // 60:02d}:{seconds % 60:02d}"
+
     def vision_controls(self):
         """Translucent controls of the vision mode: (icon, label, action, active)."""
         on = self.enabled.isChecked()
@@ -819,6 +862,8 @@ class Window(QMainWindow):
         return [("power", "MELHORIA " + ("ON" if on else "OFF"), self.enabled.toggle, on),
                 ("sliders", "VISUAL  " + self.visual.currentText().upper(), self.next_visual, False),
                 ("split", "ORIGINAL", lambda: self.hold_original(not held), held),
+                ("rec", "REC " + self.record_label() if self.recorder else "GRAVAR", self.toggle_record,
+                 self.recorder is not None),
                 ("exit", "SAIR  ESC", self.toggle_vision, False)]
 
     def next_visual(self):
@@ -1050,6 +1095,8 @@ class Window(QMainWindow):
         self.failed_open = False
 
     def disconnect(self):
+        if self.recorder is not None:
+            self.toggle_record()      # finish the files before the source goes
         if self.session:
             self.session.close()
             self.write_session_log(self.session)
@@ -1154,6 +1201,12 @@ class Window(QMainWindow):
                 f"Idade no app: {age * 1000:.0f} ms | Quadros pulados pelo app: {packet['skipped']}")
 
     def render_packet(self, packet):
+        if self.recorder is not None:
+            if self.recorder.error:
+                self.toggle_record()
+            else:
+                self.recorder.add(packet["enhanced"], packet["original"])
+                self.record_btn.setText("■  Parar  " + self.record_label())
         self.original.set_frame(packet["original"])
         self.enhanced.set_frame(packet["original"] if self.reference_held else packet["enhanced"])
         self.enhanced.title = ("REFERÊNCIA • original" if self.reference_held else

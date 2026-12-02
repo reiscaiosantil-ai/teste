@@ -116,9 +116,9 @@ def test_vision_mode_shows_only_the_treated_picture_and_restores():
         window.enhanced.grab()
         # Translucent controls: drawn while the mouse moved, clickable, then gone.
         panel = window.enhanced
-        assert panel.hud_opacity() == 1. and len(panel.hud_zones) == 4
+        assert panel.hud_opacity() == 1. and len(panel.hud_zones) == 5
         labels = [label for _, label, _, _ in window.vision_controls()]
-        assert labels[0] == "MELHORIA ON" and labels[3].startswith("SAIR")
+        assert labels[0] == "MELHORIA ON" and labels[3] == "GRAVAR" and labels[4].startswith("SAIR")
         before = window.visual.currentIndex()
         panel.hud_zones[1][1]()
         assert window.visual.currentIndex() == (before + 1) % len(rov_app.VISUALS)

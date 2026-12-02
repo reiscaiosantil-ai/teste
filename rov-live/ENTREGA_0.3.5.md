@@ -759,3 +759,17 @@ mensagem era fixa e descartava a exceção.
 - `Session`: se o processo de captura não inicia, a thread de análise é
   encerrada (antes ficava uma por tentativa).
 - 115 testes passam.
+
+# 0.3.21: gravação ao vivo
+
+**Não validada no Windows.**
+
+- `projeto/recorder.py`: grava a imagem tratada e a original do mesmo
+  momento em dois MP4 (mp4v, 25 quadros/s, sem áudio) na pasta `gravacoes`.
+- Mantém o tempo real com quadros irregulares (repete ou pula quadros no
+  arquivo) e codifica em thread própria com fila curta: se faltar CPU,
+  perde quadros no arquivo em vez de atrasar o vídeo ao vivo.
+- Botão "Gravar [R]", tecla R e item REC na barra do modo visão; encerra e
+  salva ao desconectar ou fechar.
+- O tamanho por minuto citado no leia-me é uma estimativa, não foi medido.
+- 118 testes passam.
