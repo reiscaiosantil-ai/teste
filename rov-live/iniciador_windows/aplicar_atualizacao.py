@@ -1,14 +1,16 @@
-"""Local-only update of an existing ROV Live IA 0.3.2 – 0.3.16 installation."""
+"""Local-only update of an existing ROV Live IA 0.3.2 – 0.3.17 installation."""
 import ast
 import os
 from pathlib import Path
 import shutil
 import tempfile
 
-VERSION = '0.3.17'
+VERSION = '0.3.18'
 NAMES = ['app.py', 'engine.py', 'processing.py', 'rov_ai.py', 'live_ai.py',
          'export_video.py', 'temporal_restore.py', 'capture_devices.py', 'benchmark_live.py',
-         'auto_visual.py', 'stabilize.py', 'performance.py', 'veil.py', 'window_capture.py']
+         'auto_visual.py', 'stabilize.py', 'performance.py', 'veil.py', 'window_capture.py', 'reconstruct.py']
+# 0.3.18: optional model of the experimental reconstruction (export only).
+MODELS = ['realesr_general_x4v3.onnx']
 
 
 def install(root):
@@ -39,8 +41,14 @@ def install(root):
             shutil.copy2(root / 'atualizacao' / name, temp)
             os.replace(temp, target / name)
             installed.append(name)
+        for name in MODELS:
+            if (root / 'atualizacao' / 'models' / name).is_file():
+                temp = target / 'models' / (name + '.nova-versao')
+                temporary.append(temp)
+                shutil.copy2(root / 'atualizacao' / 'models' / name, temp)
+                os.replace(temp, target / 'models' / name)
         (root / 'VERSAO_ROV_LIVE.txt').write_text(
-            f'{VERSION} — imagem menos pixelada e sem estouro; modo visao (F10) e captura de janela\n',
+            f'{VERSION} — reconstrucao experimental na exportacao; imagem sem estouro; modo visao\n',
             encoding='utf-8')
     except Exception:
         for name in installed:

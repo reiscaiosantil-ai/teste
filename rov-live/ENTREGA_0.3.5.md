@@ -711,3 +711,24 @@ imagem do tanque** e não validada no Windows.
 - "Máxima visibilidade": véu 75 %, contraste 60 %, ruído 45 %, nitidez 20 %.
   Automático: véu 20–70 %.
 - 110 testes passam. A bancada sintética não foi repetida nesta rodada.
+
+# 0.3.18: reconstrução experimental na exportação (gera detalhe)
+
+Pedido do usuário, como exceção consciente à regra de não inventar detalhe.
+**Não validada no Windows.**
+
+- `projeto/reconstruct.py`: Real-ESRGAN compacto (`realesr-general-x4v3`,
+  BSD-3-Clause, 4,9 MB) convertido para ONNX; proveniência e hashes em
+  `projeto/models/proveniencia.json`, conversor em
+  `evidencias/validacao_0.3.18/converter_modelo.py`.
+- Só na exportação, opcional e desligada por padrão. Roda antes do
+  tratamento do ROV Live. Cada quadro leva um aviso gravado.
+- Entrada da rede limitada a 640 pontos de largura; saída com o dobro (ou o
+  tamanho original, se maior). Fontes acima de 640 de largura perdem o
+  detalhe fino real, que é regenerado pela rede.
+- Exportação por trecho (`--start`, `--seconds`), porque é lenta: 1,8 a 1,9 s
+  por quadro em 4 núcleos de CPU. DirectML é tentado e volta à CPU se falhar.
+- Na amostra muito comprimida, o quadriculado some, mas a imagem fica
+  suave: não há detalhe fino na origem para a rede refazer
+  (`original_tratado_reconstruido.png`).
+- 113 testes passam.

@@ -7,5 +7,16 @@
   "models": {
     "waternet_fast.onnx": "2b9cc30dcc4cd2c4b1c8328f98f42e3aecc582cb787fe87d7e72417e359fb7b4",
     "waternet.onnx": "509aab504d8fc0c99dde6d6e400e07798fe9a197efe7cd70c40f3347d2832932"
+  },
+  "reconstrucao_experimental": {
+    "modelo": "realesr_general_x4v3.onnx",
+    "sha256": "41bc536cbf3ed84ce5612ee1708a25c27c3a48e90d48d7fe33f061f8602570a2",
+    "upstream": "https://github.com/xinntao/Real-ESRGAN",
+    "licenca": "BSD-3-Clause",
+    "pesos_url": "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesr-general-x4v3.pth",
+    "pesos_sha256": "8dc7edb9ac80ccdc30c3a5dca6616509367f05fbc184ad95b731f05bece96292",
+    "conversao": "SRVGGNetCompact (64 canais, 32 convolucoes, x4) exportado para ONNX opset 17 com eixos dinamicos; diferenca maxima 8e-7 em relacao ao PyTorch",
+    "novo_treinamento": false,
+    "uso": "somente exportacao, opcional, com aviso gravado na imagem"
   }
 }

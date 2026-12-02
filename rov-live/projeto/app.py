@@ -25,7 +25,7 @@ from processing import Settings
 import capture_devices
 from rov_ai import list_adapters, adapter_label
 
-VERSION = "0.3.17"
+VERSION = "0.3.18"
 
 STYLE = """
 QWidget { background: #0b1420; color: #d9e6ef; font-family: 'Segoe UI'; font-size: 13px; }
@@ -606,6 +606,30 @@ class Window(QMainWindow):
         self.export_status=QLabel("Exportação: MP4 sem áudio; processamento pode ser mais lento que o vídeo.")
         self.export_status.setWordWrap(True)
         right.addWidget(self.export_status)
+        # 0.3.18: EXPERIMENTAL generative reconstruction, export only.
+        self.recon_row = QWidget()
+        recon = QHBoxLayout(self.recon_row)
+        recon.setContentsMargins(0, 0, 0, 0)
+        self.recon = QCheckBox("Reconstrução experimental na exportação (gera detalhe por IA)")
+        self.recon.setToolTip("Uma rede de reconstrução (Real-ESRGAN) redesenha bordas e texturas antes do "
+                              "tratamento: tira o quadriculado e deixa a imagem mais limpa, mas INVENTA "
+                              "detalhe. Uma trinca, solda ou número pode sair diferente do real. Não use "
+                              "para laudo. Só na exportação de vídeo gravado, e lenta (segundos por quadro): "
+                              "exporta apenas o trecho escolhido. O vídeo sai com um aviso gravado.")
+        self.recon_start = self.number(0, 36000, 0, 5, " s")
+        self.recon_start.setPrefix("início ")
+        self.recon_seconds = self.number(1, 600, 10, 5, " s")
+        self.recon_seconds.setPrefix("duração ")
+        for widget in (self.recon_start, self.recon_seconds):
+            widget.setEnabled(False)
+            widget.setFixedWidth(130)
+        self.recon.toggled.connect(self.recon_start.setEnabled)
+        self.recon.toggled.connect(self.recon_seconds.setEnabled)
+        recon.addWidget(self.recon)
+        recon.addWidget(self.recon_start)
+        recon.addWidget(self.recon_seconds)
+        recon.addStretch()
+        right.addWidget(self.recon_row)
         explain = QLabel("Idade no app começa após a leitura do quadro. Não mede o atraso da câmera, do cabo, do driver ou do monitor.")
         explain.setObjectName("sub")
         explain.setWordWrap(True)
@@ -763,7 +787,7 @@ class Window(QMainWindow):
         """Vision mode (0.3.16): only the treated picture, full screen."""
         if self.vision is None:
             widgets = [self.status, self.panel, self.original, self.timeline, self.metrics,
-                       self.export_status]
+                       self.export_status, self.recon_row]
             for box in (self.heading_layout, self.toolbar_layout):
                 widgets += [box.itemAt(i).widget() for i in range(box.count()) if box.itemAt(i).widget()]
             self.vision = {"hidden": [w for w in widgets if not w.isHidden()],
@@ -1200,7 +1224,8 @@ class Window(QMainWindow):
         process.finished.connect(self.export_finished)
         process.errorOccurred.connect(self.export_error)
         process.start(sys.executable,[str(Path(__file__).with_name('export_video.py')),source,dest,
-            '--quality',settings.quality,'--backend',settings.backend,'--device',str(settings.device_id),'--strength',str(settings.strength),'--noise',str(settings.ai_noise),'--sharp',str(settings.ai_sharp),'--specks',str(settings.ai_specks),'--restore',str(settings.ai_restore),'--color',str(settings.ai_color),'--contrast',str(settings.ai_contrast),'--stabilize',str(settings.stabilize),'--dehaze',str(settings.ai_dehaze)]+(['--auto'] if settings.ai_auto else []))
+            '--quality',settings.quality,'--backend',settings.backend,'--device',str(settings.device_id),'--strength',str(settings.strength),'--noise',str(settings.ai_noise),'--sharp',str(settings.ai_sharp),'--specks',str(settings.ai_specks),'--restore',str(settings.ai_restore),'--color',str(settings.ai_color),'--contrast',str(settings.ai_contrast),'--stabilize',str(settings.stabilize),'--dehaze',str(settings.ai_dehaze)]+(['--auto'] if settings.ai_auto else [])
+            +(['--reconstruct','--start',str(self.recon_start.value()),'--seconds',str(self.recon_seconds.value())] if self.recon.isChecked() else []))
 
     def export_read(self):
         if self.export_process:
