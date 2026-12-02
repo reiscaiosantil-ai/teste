@@ -25,7 +25,7 @@ from processing import Settings
 import capture_devices
 from rov_ai import list_adapters, adapter_label
 
-VERSION = "0.3.19"
+VERSION = "0.3.20"
 
 STYLE = """
 QWidget { background: #0b1420; color: #d9e6ef; font-family: 'Segoe UI'; font-size: 13px; }
@@ -1021,8 +1021,25 @@ class Window(QMainWindow):
                         self.fourcc.currentText(), self.loop.isChecked(), **named)
         try:
             self.session = Session(source, self.settings())
-        except Exception:
-            QMessageBox.critical(self, "Inicialização", "Não foi possível iniciar a captura. Feche outros aplicativos de câmera e tente novamente.")
+        except Exception as exc:
+            # 0.3.20: say what failed and keep it in the log; the fixed text
+            # about camera programs hid the real cause.
+            import traceback
+            detail = f"{type(exc).__name__}: {exc}"
+            try:
+                path = capture_devices.log_dir() / f"rov_live_{time.strftime('%Y%m%d')}.log"
+                with open(path, "a", encoding="utf-8") as handle:
+                    handle.write(f"--- falha ao iniciar {kind} {time.strftime('%H:%M:%S')}\n"
+                                 + traceback.format_exc() + "\n")
+            except OSError:
+                path = None
+            memory = isinstance(exc, MemoryError) or getattr(exc, "winerror", 0) in (8, 14, 1455)
+            hint = ("O Windows está sem memória livre: feche programas (por exemplo, abas do navegador) "
+                    "e tente de novo." if memory else
+                    "Feche o ROV Live, encerre no Gerenciador de Tarefas processos 'python' ou "
+                    "'ROV_Live_IA' que tenham ficado abertos e abra de novo.")
+            QMessageBox.critical(self, "Inicialização", "Não foi possível iniciar a captura.\n\n" + detail +
+                                 "\n\n" + hint + ("\n\nDetalhes gravados em " + str(path) if path else ""))
             return
         self.preferences.setValue("device_index", self.index.value())
         if kind == "capture":

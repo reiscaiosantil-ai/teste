@@ -135,3 +135,52 @@ def test_vision_mode_shows_only_the_treated_picture_and_restores():
         assert window.original.isVisible() and not window.enhanced.isVisible()
     finally:
         window.close()
+
+
+def test_failed_start_reports_the_real_cause(monkeypatch, tmp_path):
+    import os
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication, QMessageBox
+    import app as rov_app
+    application = QApplication.instance() or QApplication([])
+    shown = []
+    monkeypatch.setattr(QMessageBox, "critical", lambda *a, **k: shown.append(a[2]))
+    monkeypatch.setattr(rov_app.capture_devices, "log_dir", lambda: tmp_path)
+    def broken(*a, **k):
+        raise OSError(1455, "O arquivo de paginação é muito pequeno")
+    monkeypatch.setattr(rov_app, "Session", broken)
+    window = rov_app.Window()
+    try:
+        window.kind.setCurrentIndex(0)
+        window.connect_source()
+        assert shown and "OSError" in shown[0] and "paginação" in shown[0]
+        assert window.session is None
+        assert "falha ao iniciar capture" in next(tmp_path.glob("*.log")).read_text(encoding="utf-8")
+    finally:
+        window.close()
+
+
+def test_session_leaves_nothing_running_when_the_process_cannot_start(monkeypatch):
+    closed = []
+    class Live:
+        def close(self):
+            closed.append(True)
+    monkeypatch.setattr(engine, "LiveAI", Live)
+    spawn = mp.get_context("spawn")
+    class Context:
+        def __getattr__(self, name):
+            real = getattr(spawn, name)
+            if name != "Process":
+                return real
+            class Broken:
+                def __init__(self, *a, **k):
+                    pass
+                def start(self):
+                    raise OSError("sem memória")
+            return Broken
+    monkeypatch.setattr(engine.mp, "get_context", lambda kind: Context())
+    try:
+        engine.Session(Source("file", "x.mp4"))
+        assert False
+    except OSError:
+        assert closed == [True]

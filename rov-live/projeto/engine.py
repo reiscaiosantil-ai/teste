@@ -360,7 +360,13 @@ class Session:
         self.governor = Governor()
         self.worker = threading.Thread(target=self._process, name="ROV-estagio1", daemon=True)
         self.renderer = threading.Thread(target=self._render, name="ROV-estagio2", daemon=True)
-        self.process.start()
+        try:
+            self.process.start()
+        except BaseException:
+            # Nothing may stay alive behind a failed start (0.3.20): a leaked
+            # analysis thread per attempt made every later attempt worse.
+            self.live_ai.close()
+            raise
         self.worker.start()
         self.renderer.start()
 

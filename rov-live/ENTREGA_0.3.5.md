@@ -747,3 +747,15 @@ navegador). Causa provável, **não confirmada**: escala de tela do Windows
   mas cria um brilho em volta delas (a diferença calculada em 640 × 360 é
   ampliada). Limite conhecido para texto e botões; não corrigido.
 - 113 testes passam.
+
+# 0.3.20: erro de inicialização da captura mostra a causa
+
+Relato: "Não foi possível iniciar a captura" aparecendo repetidamente
+(Windows com 86 % de memória em uso). A causa **não foi identificada**: a
+mensagem era fixa e descartava a exceção.
+
+- A caixa de erro mostra tipo e texto da exceção e grava o rastro em
+  `logs/rov_live_AAAAMMDD.log`; sugere memória quando o erro é de memória.
+- `Session`: se o processo de captura não inicia, a thread de análise é
+  encerrada (antes ficava uma por tentativa).
+- 115 testes passam.
