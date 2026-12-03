@@ -171,7 +171,7 @@ class WindowCapture:
     """read() returns (ok, BGR frame) of the window's client area, paced."""
 
     def __init__(self, title, handle=0, fps=30):
-        self.fps = float(min(max(fps, 1), 60))
+        self.fps = float(min(max(fps, 1), 120))
         self.handle = 0
         self.error = ""
         self.size = None

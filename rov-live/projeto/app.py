@@ -13,42 +13,73 @@ import time
 
 import cv2
 import numpy as np
-from PySide6.QtCore import Qt, QTimer, QSettings, QProcess, QSignalBlocker, QRect
+from PySide6.QtCore import Qt, QTimer, QSettings, QProcess, QSignalBlocker, QRect, QRectF
 from PySide6.QtGui import QImage, QPixmap, QPainter, QColor, QFont, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QLabel, QPushButton,
     QComboBox, QSpinBox, QDoubleSpinBox, QLineEdit, QFileDialog, QMessageBox, QCheckBox,
     QHBoxLayout, QVBoxLayout, QFormLayout, QGroupBox, QSplitter, QScrollArea, QToolButton,
-    QSizePolicy, QSlider, QStyle)
+    QSizePolicy, QSlider, QStyle, QFrame)
 
 from engine import Session, Source
 from processing import Settings
 import capture_devices
 from rov_ai import list_adapters, adapter_label
 
-VERSION = "0.3.21"
+VERSION = "0.3.22"
 
 STYLE = """
-QWidget { background: #0b1420; color: #d9e6ef; font-family: 'Segoe UI'; font-size: 13px; }
-QMainWindow { background: #0b1420; }
-QLabel#brand { font-size: 25px; font-weight: 700; color: #ffffff; }
-QLabel#sub { color: #8da7b8; }
-QLabel#status { color: #65e0c5; padding: 9px; background: #122736; border-radius: 6px; }
-QGroupBox { border: 1px solid #273e50; border-radius: 8px; margin-top: 16px; padding: 14px 10px 10px; font-weight: 600; }
-QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 4px; color: #83c6d1; }
-QPushButton { background: #1c3549; border: 1px solid #34526a; border-radius: 6px; padding: 9px 12px; }
-QPushButton:hover { background: #29475d; }
-QPushButton#primary { background: #167b70; border-color: #28b69c; color: white; font-weight: 700; }
-QPushButton:disabled { color: #526777; background: #142230; border-color: #223542; }
-QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox { background: #122332; border: 1px solid #345063; border-radius: 5px; padding: 6px; }
-QComboBox QAbstractItemView { selection-background-color: #236c70; }
-QCheckBox { spacing: 8px; padding: 5px 0; }
-QSplitter::handle { background: #1e3548; width: 3px; }
-QToolTip { background: #20394e; color: white; border: 1px solid #4c758e; }
-QToolButton#section { border: none; color: #83c6d1; font-weight: 600; padding: 6px 0; text-align: left; }
+QWidget { background: #0a111a; color: #d5e2ec; font-family: 'Segoe UI'; font-size: 13px; }
+QMainWindow { background: #0a111a; }
+QWidget#plain, QLabel, QCheckBox { background: transparent; }
+QLabel#brand { font-size: 21px; font-weight: 700; color: #ffffff; letter-spacing: 2px; }
+QLabel#brandmark { font-size: 21px; font-weight: 300; color: #3fd6b8; letter-spacing: 2px; }
+QLabel#chip { color: #7fe3cf; background: #10262b; border: 1px solid #1f4a4a; border-radius: 9px;
+              padding: 2px 9px; font-size: 11px; font-weight: 600; }
+QLabel#sub { color: #6f8798; font-size: 12px; }
+QLabel#status { color: #bfeee3; padding: 7px 14px; background: #0f1d27; border: 1px solid #1b3440;
+                border-left: 3px solid #2ec4a6; border-radius: 8px; }
+QLabel#metrics { color: #9fb6c6; font-family: 'Consolas', 'Cascadia Mono', monospace; font-size: 12px;
+                 padding: 6px 12px; background: #0e1823; border: 1px solid #182838; border-radius: 8px; }
+QLabel#note { color: #7f97a8; font-size: 12px; padding: 0 4px; }
+QGroupBox { background: #0e1823; border: 1px solid #1a2b3b; border-radius: 12px; margin-top: 24px;
+            padding: 2px 8px 6px; }
+QGroupBox::title { subcontrol-origin: margin; left: 4px; top: 4px; padding: 0 2px; color: #6f8ba0;
+                   font-size: 11px; font-weight: 700; letter-spacing: 1px; }
+QPushButton { background: #152535; border: 1px solid #24394c; border-radius: 8px; padding: 8px 14px; color: #d5e2ec; }
+QPushButton:hover { background: #1c3145; border-color: #35546c; }
+QPushButton:pressed { background: #10202e; }
+QPushButton#primary { background: #17927f; border: 1px solid #2ec4a6; color: white; font-weight: 600; }
+QPushButton#primary:hover { background: #1ba590; }
+QPushButton#ghost { background: transparent; border: 1px solid transparent; color: #9fb6c6; }
+QPushButton#ghost:hover { background: #142232; border-color: #24394c; color: #ffffff; }
+QPushButton#record { color: #ff8f8f; border-color: #4a2a33; }
+QPushButton#record:hover { background: #2a1a22; border-color: #7a3540; }
+QPushButton#record[recording="true"] { background: #b3261e; border-color: #ff6b61; color: white; font-weight: 700; }
+QPushButton:disabled { color: #4d6272; background: #101b27; border-color: #1a2836; }
+QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox { background: #0a131d; border: 1px solid #24394c;
+            border-radius: 7px; padding: 6px 8px; selection-background-color: #1d7f72; }
+QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus { border-color: #2ec4a6; }
+QLineEdit:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled, QComboBox:disabled { color: #4d6272; border-color: #1a2836; }
+QComboBox::drop-down { border: none; width: 22px; }
+QComboBox QAbstractItemView { background: #0e1823; border: 1px solid #24394c; selection-background-color: #1d7f72; outline: 0; }
+QCheckBox { spacing: 8px; padding: 4px 0; }
+QCheckBox::indicator { width: 16px; height: 16px; border-radius: 5px; border: 1px solid #35546c; background: #0a131d; }
+QCheckBox::indicator:hover { border-color: #2ec4a6; }
+QCheckBox::indicator:checked { background: #2ec4a6; border-color: #2ec4a6; image: none; }
+QFrame#rule { background: #1a2b3b; max-width: 1px; min-width: 1px; margin: 6px 4px; border: none; }
+QScrollArea { border: none; background: transparent; }
+QScrollBar:vertical { background: transparent; width: 8px; margin: 2px; }
+QScrollBar::handle:vertical { background: #22384b; border-radius: 4px; min-height: 30px; }
+QScrollBar::handle:vertical:hover { background: #35546c; }
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
+QSplitter::handle { background: transparent; width: 8px; }
+QToolTip { background: #14232f; color: #e6f1f7; border: 1px solid #2e4c60; padding: 5px; }
+QToolButton#section { border: none; background: transparent; color: #7fb9c6; font-weight: 600; padding: 6px 0; text-align: left; }
 QToolButton#section:hover { color: #b7e6ee; }
-QSlider::groove:horizontal { height: 6px; background: #1c3549; border-radius: 3px; }
-QSlider::sub-page:horizontal { background: #28b69c; border-radius: 3px; }
-QSlider::handle:horizontal { background: #e8f6f3; width: 16px; height: 16px; margin: -6px 0; border-radius: 8px; }
+QSlider::groove:horizontal { height: 4px; background: #1a2b3b; border-radius: 2px; }
+QSlider::sub-page:horizontal { background: #2ec4a6; border-radius: 2px; }
+QSlider::handle:horizontal { background: #ffffff; width: 14px; height: 14px; margin: -5px 0; border-radius: 7px; }
 """
 
 # 0.3.7: "Visual" presets of the AI look (restoration, specks, color, local
@@ -94,6 +125,7 @@ class Section(QWidget):
         self.button.setCheckable(True)
         self.button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self.body = QWidget()
+        self.body.setObjectName("plain")
         self.form = compact_form(self.body)
         box.addWidget(self.button)
         box.addWidget(self.body)
@@ -136,6 +168,7 @@ class VideoPanel(QWidget):
         self.hud_seen = 0.          # last mouse movement (perf_counter)
         self.hud_zones = []
         self.on_double_click = None
+        self.badge = None           # callable -> text of the red recording badge
         self.setMinimumSize(220, 200)
         self.setMouseTracking(True)
 
@@ -241,10 +274,6 @@ class VideoPanel(QWidget):
         if self.on_double_click:
             self.on_double_click()
 
-    def mouseDoubleClickEvent(self, event):
-        if self.on_double_click:
-            self.on_double_click()
-
     def set_frame(self, frame):
         h, w = frame.shape[:2]
         # Packets are never modified after publication: keep a reference to
@@ -276,8 +305,12 @@ class VideoPanel(QWidget):
                 painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, self.overlay.splitlines()[0])
             self.draw_hud(painter)
             return
-        painter.fillRect(self.rect(), QColor("#060d15"))
-        view = self.rect().adjusted(8, 42, -8, -10)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        card = QRectF(self.rect()).adjusted(.5, .5, -.5, -.5)
+        painter.setPen(QColor("#1a2b3b"))
+        painter.setBrush(QColor("#05090f"))
+        painter.drawRoundedRect(card, 12, 12)
+        view = self.rect().adjusted(6, 38, -6, -6)
         if self.image is not None:
             size = self.image.size().scaled(view.size(), Qt.AspectRatioMode.KeepAspectRatio)
             # Smooth scaling: enlarging with the default (nearest pixel)
@@ -286,22 +319,49 @@ class VideoPanel(QWidget):
             x, y = view.x() + (view.width() - size.width()) // 2, view.y() + (view.height() - size.height()) // 2
             # Let the paint engine scale while drawing; no scaled copy per paint.
             painter.drawImage(QRect(x, y, size.width(), size.height()), self.image)
+        # Header: accent dot, name in caps and a quiet description.
+        name, _, detail = self.title.partition(" • ")
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(self.accent))
+        painter.drawEllipse(QRectF(14, 15, 8, 8))
+        font = QFont("Segoe UI", 9, QFont.Weight.Bold)
+        font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 1.4)
+        painter.setFont(font)
         painter.setPen(QColor(self.accent))
-        painter.setFont(QFont("Segoe UI", 10, QFont.Weight.Bold))
-        painter.drawText(14, 26, self.title)
+        painter.drawText(30, 24, name)
+        offset = 30 + painter.fontMetrics().horizontalAdvance(name) + 12
+        painter.setFont(QFont("Segoe UI", 9))
+        painter.setPen(QColor("#5f7789"))
+        painter.drawText(offset, 24, detail)
+        right = self.width() - 10
+        record = self.badge() if self.badge else ""
+        if record:
+            painter.setFont(QFont("Segoe UI", 9, QFont.Weight.Bold))
+            width = painter.fontMetrics().horizontalAdvance(record) + 34
+            box = QRectF(right - width, 8, width, 22)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(179, 38, 30, 235))
+            painter.drawRoundedRect(box, 11, 11)
+            painter.setBrush(QColor("#ffffff"))
+            painter.drawEllipse(QRectF(box.x() + 10, box.y() + 7, 8, 8))
+            painter.setPen(QColor("#ffffff"))
+            painter.drawText(box.adjusted(24, 0, -8, 0), Qt.AlignmentFlag.AlignVCenter, record)
+            right -= width + 8
         if self.overlay and self.image is not None:
             # 0.3.10: a delay notice is a small badge in the header, never a
             # text over the video (it looked like a white glitch).
             painter.setFont(QFont("Segoe UI", 9, QFont.Weight.Bold))
             text = self.overlay.splitlines()[0]
-            width = painter.fontMetrics().horizontalAdvance(text) + 18
-            badge = QRect(self.width() - width - 10, 10, width, 24)
-            painter.fillRect(badge, QColor(120, 70, 10, 220))
+            width = painter.fontMetrics().horizontalAdvance(text) + 20
+            box = QRectF(right - width, 8, width, 22)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(120, 70, 10, 230))
+            painter.drawRoundedRect(box, 11, 11)
             painter.setPen(QColor("#ffd9a0"))
-            painter.drawText(badge, Qt.AlignmentFlag.AlignCenter, text)
+            painter.drawText(box, Qt.AlignmentFlag.AlignCenter, text)
         elif self.overlay:
-            painter.setPen(QColor("#8da7b8"))
-            painter.setFont(QFont("Segoe UI", 12))
+            painter.setPen(QColor("#5f7789"))
+            painter.setFont(QFont("Segoe UI", 11))
             painter.drawText(view, Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap, self.overlay)
 
 
@@ -323,19 +383,28 @@ class Window(QMainWindow):
         root = QWidget()
         self.setCentralWidget(root)
         layout = QVBoxLayout(root)
-        layout.setContentsMargins(20, 16, 20, 12)
+        layout.setContentsMargins(18, 12, 18, 12)
+        layout.setSpacing(10)
         self.root_layout = layout
         self.vision = None          # saved state while the vision mode is on
         heading = QHBoxLayout()
         self.heading_layout = heading
-        title = QLabel("ROV / LIVE")
+        heading.setSpacing(10)
+        title = QLabel("ROV")
         title.setObjectName("brand")
         heading.addWidget(title)
-        subtitle = QLabel(f"Melhoria subaquática  •  Protótipo {VERSION} IA  •  Processamento local")
+        mark = QLabel("LIVE")
+        mark.setObjectName("brandmark")
+        heading.addWidget(mark)
+        chip = QLabel(f"v{VERSION}")
+        chip.setObjectName("chip")
+        heading.addWidget(chip)
+        subtitle = QLabel("Melhoria de vídeo subaquático em tempo real  ·  processamento local")
         subtitle.setObjectName("sub")
         heading.addWidget(subtitle)
         heading.addStretch()
         help_btn = QPushButton("Ajuda")
+        help_btn.setObjectName("ghost")
         help_btn.clicked.connect(self.show_help)
         heading.addWidget(help_btn)
         layout.addLayout(heading)
@@ -348,7 +417,7 @@ class Window(QMainWindow):
         side = QVBoxLayout(sidebar)
         side.setContentsMargins(0, 0, 8, 0)
         # ---- 01 / Fonte: only the fields of the chosen input are shown.
-        source_box = QGroupBox("01  /  Fonte de vídeo")
+        source_box = QGroupBox("01   FONTE DE VÍDEO")
         source_layout = QVBoxLayout(source_box)
         form = compact_form()
         self.source_form = form
@@ -367,6 +436,7 @@ class Window(QMainWindow):
         self.index.setToolTip("Índice do dispositivo no OpenCV. Teste 0, 1, 2… A webcam pode ser o índice 0.")
         form.addRow("Índice", self.index)
         self.device_buttons = QWidget()
+        self.device_buttons.setObjectName("plain")
         device_buttons = QHBoxLayout(self.device_buttons)
         device_buttons.setContentsMargins(0, 0, 0, 0)
         self.refresh_devices_btn = fit(QPushButton("Atualizar lista"))
@@ -417,7 +487,7 @@ class Window(QMainWindow):
         self.resolution.setToolTip("Resolução de trabalho. Comece em 960 × 540; teste 1280 × 720 se houver folga.")
         capture_options.form.addRow("Resolução", self.resolution)
         self.fps = fit(QComboBox())
-        self.fps.addItems(["30", "25", "60"])
+        self.fps.addItems(["30", "25", "60", "120"])
         capture_options.form.addRow("FPS pedidos", self.fps)
         self.fourcc = fit(QComboBox())
         self.fourcc.addItems(["Auto", "MJPG", "YUY2"])
@@ -426,7 +496,7 @@ class Window(QMainWindow):
         source_box.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         side.addWidget(source_box)
         # ---- 02 / Tratamento: simple choices first, details collapsed.
-        treatment = QGroupBox("02  /  Tratamento")
+        treatment = QGroupBox("02   TRATAMENTO")
         treatment_layout = QVBoxLayout(treatment)
         controls = compact_form()
         self.treatment_form = controls
@@ -506,6 +576,7 @@ class Window(QMainWindow):
             ai.addRow(label, widget)
         treatment_layout.addWidget(self.ai_section)
         self.classic_box = QWidget()
+        self.classic_box.setObjectName("plain")
         classic = compact_form(self.classic_box)
         self.profile = fit(QComboBox())
         self.profile.addItems(["Água turva", "Névoa forte", "Suave / pouca névoa", "Personalizado"])
@@ -536,6 +607,39 @@ class Window(QMainWindow):
             widget.valueChanged.connect(self.visual_edited)
         treatment.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         side.addWidget(treatment)
+        export_box = QGroupBox("03   EXPORTAÇÃO")
+        export_layout = QVBoxLayout(export_box)
+        export_layout.setSpacing(8)
+        self.export_btn = fit(QPushButton("Exportar vídeo com IA…"))
+        self.export_btn.setToolTip("Trata um vídeo gravado com a qualidade máxima e salva em MP4 sem áudio. "
+                                   "O processamento pode ser mais lento que o vídeo.")
+        self.export_btn.clicked.connect(self.export_video)
+        export_layout.addWidget(self.export_btn)
+        # 0.3.18: EXPERIMENTAL generative reconstruction, export only.
+        self.recon_row = QWidget()
+        self.recon_row.setObjectName("plain")
+        recon = QVBoxLayout(self.recon_row)
+        recon.setContentsMargins(0, 0, 0, 0)
+        self.recon = QCheckBox("Reconstrução experimental\n(gera detalhe por IA)")
+        self.recon.setToolTip("Uma rede de reconstrução (Real-ESRGAN) redesenha bordas e texturas antes do "
+                              "tratamento: tira o quadriculado e deixa a imagem mais limpa, mas INVENTA "
+                              "detalhe. Uma trinca, solda ou número pode sair diferente do real. Não use "
+                              "para laudo. Só na exportação de vídeo gravado, e lenta (segundos por quadro): "
+                              "exporta apenas o trecho escolhido. O vídeo sai com um aviso gravado.")
+        self.recon_start = fit(self.number(0, 36000, 0, 5, " s"))
+        self.recon_start.setPrefix("início ")
+        self.recon_seconds = fit(self.number(1, 600, 10, 5, " s"))
+        self.recon_seconds.setPrefix("duração ")
+        excerpt = QHBoxLayout()
+        for widget in (self.recon_start, self.recon_seconds):
+            widget.setEnabled(False)
+            excerpt.addWidget(widget)
+        self.recon.toggled.connect(self.recon_start.setEnabled)
+        self.recon.toggled.connect(self.recon_seconds.setEnabled)
+        recon.addWidget(self.recon)
+        recon.addLayout(excerpt)
+        export_layout.addWidget(self.recon_row)
+        side.addWidget(export_box)
         side.addStretch()
         scroll = QScrollArea()
         self.panel = scroll
@@ -548,13 +652,29 @@ class Window(QMainWindow):
         right = QVBoxLayout()
         toolbar = QHBoxLayout()
         self.toolbar_layout = toolbar
+        toolbar.setSpacing(6)
+
+        def rule():
+            line = QFrame()
+            line.setObjectName("rule")
+            toolbar.addWidget(line)
+
         self.panel_btn = QPushButton("Ocultar controles  [F9]")
+        self.panel_btn.setObjectName("ghost")
         self.panel_btn.clicked.connect(self.toggle_panel)
         toolbar.addWidget(self.panel_btn)
+        rule()
+        # -- Ver
         self.view = QComboBox()
         self.view.addItems(["Comparar", "Somente tratada", "Somente original"])
+        self.view.setToolTip("O que aparece na tela: as duas imagens lado a lado ou só uma.")
         self.view.currentIndexChanged.connect(self.change_view)
         toolbar.addWidget(self.view)
+        reference = QPushButton("Segure: original")
+        reference.setToolTip("Enquanto o botão estiver pressionado, a imagem tratada mostra a original.")
+        reference.pressed.connect(lambda: self.hold_original(True))
+        reference.released.connect(lambda: self.hold_original(False))
+        toolbar.addWidget(reference)
         full = QPushButton("Tela cheia  [F11]")
         full.clicked.connect(self.toggle_fullscreen)
         toolbar.addWidget(full)
@@ -564,22 +684,18 @@ class Window(QMainWindow):
                           "na imagem para sair. Espaço liga/desliga a melhoria para comparar.")
         vision.clicked.connect(self.toggle_vision)
         toolbar.addWidget(vision)
+        toolbar.addStretch()
+        # -- Registrar
         self.recorder = None
         self.record_btn = QPushButton("●  Gravar  [R]")
+        self.record_btn.setObjectName("record")
         self.record_btn.setToolTip("Grava o que está sendo exibido em dois arquivos MP4 sem áudio, na pasta "
                                    "'gravacoes' ao lado de 'logs': a imagem tratada e a original do mesmo "
                                    "momento. Clique de novo (ou R) para parar.")
         self.record_btn.clicked.connect(self.toggle_record)
         toolbar.addWidget(self.record_btn)
-        reference = QPushButton("Segure: ver original")
-        reference.pressed.connect(lambda: self.hold_original(True))
-        reference.released.connect(lambda: self.hold_original(False))
-        toolbar.addWidget(reference)
-        self.export_btn=QPushButton("Exportar vídeo com IA")
-        self.export_btn.clicked.connect(self.export_video)
-        toolbar.addWidget(self.export_btn)
-        toolbar.addStretch()
-        self.snapshot_btn = QPushButton("Salvar comparação PNG")
+        self.snapshot_btn = QPushButton("Foto PNG")
+        self.snapshot_btn.setToolTip("Salva uma imagem PNG com a original e a tratada lado a lado.")
         self.snapshot_btn.setEnabled(False)
         self.snapshot_btn.clicked.connect(self.save_snapshot)
         toolbar.addWidget(self.snapshot_btn)
@@ -589,7 +705,9 @@ class Window(QMainWindow):
         splitter = QSplitter(Qt.Orientation.Horizontal)
         splitter.addWidget(self.original)
         splitter.addWidget(self.enhanced)
+        splitter.setChildrenCollapsible(False)
         self.enhanced.on_double_click = self.toggle_vision
+        self.enhanced.badge = lambda: "REC  " + self.record_label() if self.recorder else ""
         self.enhanced.hud_items = self.vision_controls
         self.enhanced.hud_text = lambda: "ROV / LIVE   " + self.metrics.text().split("|")[0].strip().upper()
         right.addWidget(splitter, 1)
@@ -616,39 +734,15 @@ class Window(QMainWindow):
         self._seek_pending = None
         right.addWidget(self.timeline)
         self.metrics = QLabel("FPS: —   |   Filtro: — ms   |   Idade no app: — ms")
+        self.metrics.setObjectName("metrics")
         self.metrics.setWordWrap(True)
+        self.metrics.setToolTip("Idade no app começa após a leitura do quadro. Não mede o atraso da câmera, "
+                                "do cabo, do driver ou do monitor.")
         right.addWidget(self.metrics)
-        self.export_status=QLabel("Exportação: MP4 sem áudio; processamento pode ser mais lento que o vídeo.")
+        self.export_status = QLabel("")
+        self.export_status.setObjectName("note")
         self.export_status.setWordWrap(True)
         right.addWidget(self.export_status)
-        # 0.3.18: EXPERIMENTAL generative reconstruction, export only.
-        self.recon_row = QWidget()
-        recon = QHBoxLayout(self.recon_row)
-        recon.setContentsMargins(0, 0, 0, 0)
-        self.recon = QCheckBox("Reconstrução experimental na exportação (gera detalhe por IA)")
-        self.recon.setToolTip("Uma rede de reconstrução (Real-ESRGAN) redesenha bordas e texturas antes do "
-                              "tratamento: tira o quadriculado e deixa a imagem mais limpa, mas INVENTA "
-                              "detalhe. Uma trinca, solda ou número pode sair diferente do real. Não use "
-                              "para laudo. Só na exportação de vídeo gravado, e lenta (segundos por quadro): "
-                              "exporta apenas o trecho escolhido. O vídeo sai com um aviso gravado.")
-        self.recon_start = self.number(0, 36000, 0, 5, " s")
-        self.recon_start.setPrefix("início ")
-        self.recon_seconds = self.number(1, 600, 10, 5, " s")
-        self.recon_seconds.setPrefix("duração ")
-        for widget in (self.recon_start, self.recon_seconds):
-            widget.setEnabled(False)
-            widget.setFixedWidth(130)
-        self.recon.toggled.connect(self.recon_start.setEnabled)
-        self.recon.toggled.connect(self.recon_seconds.setEnabled)
-        recon.addWidget(self.recon)
-        recon.addWidget(self.recon_start)
-        recon.addWidget(self.recon_seconds)
-        recon.addStretch()
-        right.addWidget(self.recon_row)
-        explain = QLabel("Idade no app começa após a leitura do quadro. Não mede o atraso da câmera, do cabo, do driver ou do monitor.")
-        explain.setObjectName("sub")
-        explain.setWordWrap(True)
-        right.addWidget(explain)
         body.addLayout(right, 1)
         layout.addLayout(body, 1)
         self.kind.currentIndexChanged.connect(self.source_visibility)
@@ -672,7 +766,7 @@ class Window(QMainWindow):
         self.update_settings()
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.refresh)
-        self.timer.start(16)
+        self.timer.start(8)     # 0.3.22: the screen is no longer the limit below 120 fps
         QShortcut(QKeySequence("F11"), self, activated=self.toggle_fullscreen)
         QShortcut(QKeySequence("F9"), self, activated=self.toggle_panel)
         QShortcut(QKeySequence("F10"), self, activated=self.toggle_vision)
@@ -837,11 +931,13 @@ class Window(QMainWindow):
             import recorder
             self.recorder = recorder.Recorder(recorder.folder(capture_devices.log_dir()))
             self.record_btn.setText("■  Parar  00:00")
+            self.record_style(True)
             self.export_status.setText("Gravando em " + str(self.recorder.paths["tratado"].parent))
             return
         active, self.recorder = self.recorder, None
         paths = active.stop()
         self.record_btn.setText("●  Gravar  [R]")
+        self.record_style(False)
         if active.error:
             self.export_status.setText("Gravação interrompida: " + active.error)
         elif paths:
@@ -850,6 +946,13 @@ class Window(QMainWindow):
                                        "  e  ".join(p.name for p in paths) + "  em  " + str(paths[0].parent))
         else:
             self.export_status.setText("Gravação vazia: nenhum quadro chegou enquanto gravava.")
+
+    def record_style(self, recording):
+        """Red button while recording; the style reads a dynamic property."""
+        self.record_btn.setProperty("recording", "true" if recording else "false")
+        self.record_btn.style().unpolish(self.record_btn)
+        self.record_btn.style().polish(self.record_btn)
+        self.enhanced.update()
 
     def record_label(self):
         seconds = int(self.recorder.seconds()) if self.recorder else 0

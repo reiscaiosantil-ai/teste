@@ -165,6 +165,24 @@ O visual geral continua o aprovado. A diferença média para a 0.3.4 nos quadros
 de 1 s e 150 s foi de 0,1 a 0,5 nível. Veja `comparacao_1s.png` e
 `comparacao_150s.png`.
 
+## 0.3.22 — Interface redesenhada
+
+Mudança só de apresentação: o tratamento da imagem é o mesmo da 0.3.21.
+
+- Tema novo: cartões arredondados, campos e botões refeitos, tipografia mais leve, verde-água como cor de ação.
+- Cabeçalho com marca, versão em etiqueta e uma linha de estado. "Protótipo" saiu do subtítulo.
+- Barra superior agrupada: Ver (Comparar, Segure: original, Tela cheia, Modo visão) à esquerda; Registrar (Gravar, Foto PNG) à direita.
+- Gravar fica vermelho com o tempo decorrido enquanto grava, e a imagem tratada mostra um selo REC.
+- Exportação e reconstrução experimental foram para o cartão "03 EXPORTAÇÃO" na lateral.
+- Rodapé reduzido a uma linha de telemetria e uma linha de mensagens; a nota sobre "idade no app" virou dica (passe o mouse).
+- Painéis de vídeo com menos borda e título discreto.
+- Limites fixos de 60 fps removidos: "FPS pedidos" aceita 120, a captura de janela aceita até 120 e a tela é atualizada a cada 8 ms. Isso NÃO faz o tratamento chegar a 120 fps (ver abaixo).
+- Corrigido: duplo clique rápido sobre um controle do modo visão saía do modo.
+
+Medição neste ambiente (Linux, 4 núcleos, sem GPU, vídeo sintético de 120 fps): 25 fps em 960×540 e 19 fps em 1920×1080, ~70–90 ms de aplicação por quadro. 120 fps exige ~8 ms por quadro.
+
+Não validado no Windows. Capturas: `evidencias/validacao_0.3.22/`.
+
 ## 4. Como atualizar no pendrive (offline)
 
 1. Feche o ROV Live.

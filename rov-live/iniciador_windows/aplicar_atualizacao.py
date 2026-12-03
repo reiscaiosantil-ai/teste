@@ -5,7 +5,7 @@ from pathlib import Path
 import shutil
 import tempfile
 
-VERSION = '0.3.21'
+VERSION = '0.3.22'
 NAMES = ['app.py', 'engine.py', 'processing.py', 'rov_ai.py', 'live_ai.py',
          'export_video.py', 'temporal_restore.py', 'capture_devices.py', 'benchmark_live.py',
          'auto_visual.py', 'stabilize.py', 'performance.py', 'veil.py', 'window_capture.py', 'reconstruct.py', 'recorder.py']
