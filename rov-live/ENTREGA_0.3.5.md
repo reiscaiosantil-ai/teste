@@ -183,6 +183,35 @@ Medição neste ambiente (Linux, 4 núcleos, sem GPU, vídeo sintético de 120 f
 
 Não validado no Windows. Capturas: `evidencias/validacao_0.3.22/`.
 
+## 0.3.23 — Taxa alta: meta de 120 fps com a etapa por quadro na GPU
+
+Opção nova em Ajustes finos da IA: **"Taxa alta: meta 120 fps (GPU)"**. Desligada por padrão; ligada, muda a arquitetura do tratamento ao vivo:
+
+- O tratamento completo (WaterNet, véu, cor, contraste) roda em paralelo sobre uma cópia 640×360 do quadro mais novo, até 30 vezes por segundo, só para medir o que o tratamento faz.
+- Essa medida vira um mapa afim local suave (ganho e deslocamento por cor, grade 320×180), ajustado como um filtro guiado. Em áreas lisas o ganho cai para o ganho global, nunca para zero.
+- Cada quadro exibido recebe apenas `pixel × ganho + deslocamento` (mais nitidez 3×3 opcional), num grafo ONNX de 1 KB (`models/aplicar_rapido.onnx`) executado pelo ONNX Runtime em DirectML. Sem dependência nova.
+- Todo pixel exibido vem do quadro atual da câmera; nada é gerado.
+
+O que fica de fora neste modo: redução de ruído temporal, remoção de partículas, estabilização e reaplicação da correção com verificação de movimento (o mapa acompanha a cena com ~0,1 s de atraso).
+
+Medido neste ambiente (Linux, 4 núcleos, SEM GPU; a etapa por quadro rodou na CPU), vídeo sintético de 120 fps:
+
+| Resolução | Modo normal | Taxa alta na CPU |
+|---|---|---|
+| 960×540 | 25 fps | 64 fps (13 ms por quadro) |
+| 1920×1080 | 19 fps | 13 fps (72 ms por quadro) |
+
+Em 1080p sem GPU o modo é pior que o normal: não use. O resultado com GPU dedicada NÃO foi medido (não há GPU nem Windows aqui); a conta (um Resize bilinear e duas operações por pixel) cabe com folga em 8 ms numa placa dedicada, mas só a medição no PC confirma. Use `MEDIR_120FPS.cmd`.
+
+Para 120 fps na tela também são necessários:
+- fonte de 120 fps: placa de captura ou arquivo. A captura de janela usa GDI e não chega a 120 em 1080p;
+- monitor de 120 Hz;
+- Modo visão em monitor 1080p (pintura medida: 2,9 ms). Em Comparar são dois painéis (~4,3 ms cada) e em 1440p ampliado a pintura sozinha custa ~8,9 ms.
+
+Também: temporizador da tela preciso (8 ms); a etapa de leitura de quadros espera 1 ms em vez de 3.
+
+Testes: 124 passam (6 novos em `test_taxa_alta_0323.py`: grafo igual à referência ±1 nível, identidade, reprodução de um tratamento em resolução cheia, textura em áreas lisas, acompanhamento da análise, opção na interface).
+
 ## 4. Como atualizar no pendrive (offline)
 
 1. Feche o ROV Live.

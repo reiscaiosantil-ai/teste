@@ -14,6 +14,7 @@ import cv2
 import numpy as np
 from processing import Enhancer, Settings
 from live_ai import LiveAI
+from fast_path import FastPath
 import capture_devices
 from performance import Governor, LEVEL_TEXT
 
@@ -350,6 +351,8 @@ class Session:
             daemon=True)
         self.live_ai = LiveAI()
         self._live_active = False
+        self.fast = None            # 0.3.23: created on first use
+        self._fast_active = False
         # Two-stage live pipeline: stage 1 keeps frame-order state (temporal
         # fusion, AI submission); stage 2 finishes frames. One slot between
         # them, replaced by the newest job: never a queue that builds delay.
@@ -434,7 +437,7 @@ class Session:
                 finally:
                     self.frame_lock.release()
             if packet is None:
-                self.stop_event.wait(0.003)
+                self.stop_event.wait(0.001)
                 continue
             seq, received, frame, source_w, source_h = packet
             skipped += max(0, seq - previous - 1)
@@ -447,6 +450,23 @@ class Session:
             try:
                 active = (settings.enabled and settings.strength > 0 and
                           settings.mode == 'ai' and settings.ai_realtime)
+                fast = active and getattr(settings, "ai_fast", False)
+                if fast != self._fast_active:
+                    # The two paths share the analysis state: start clean.
+                    self.live_ai.reset()
+                    if self.fast is not None:
+                        self.fast.reset()
+                    self._fast_active = fast
+                if fast:
+                    self._live_active = True
+                    if self.fast is None:
+                        self.fast = FastPath(self.live_ai)
+                    enhanced, info = self.fast.process(frame, settings, seq, received)
+                    last_time = start
+                    self._publish(seq, received, frame, enhanced, (time.perf_counter() - start) * 1000,
+                                  skipped, (source_w, source_h), info["filter_error"], settings,
+                                  info["processor"], info)
+                    continue
                 if active:
                     self._live_active = True
                     prepared = self.live_ai.prepare(frame, settings, seq, received)
@@ -527,6 +547,8 @@ class Session:
             self._render_condition.notify_all()
         self.worker.join(timeout=2)
         self.renderer.join(timeout=2)
+        if self.fast is not None:
+            self.fast.close()
         self.live_ai.close()
         self.process.join(timeout=0.2)
         if self.process.is_alive():

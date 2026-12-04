@@ -48,7 +48,7 @@ def run(source, settings, seconds, warmup):
                 last_seq = packet["seq"]
                 if now >= measuring_from:
                     samples.append((now, packet))
-            time.sleep(0.002)
+            time.sleep(0.001)
         message = session.message
     finally:
         session.close()
@@ -67,6 +67,7 @@ def run(source, settings, seconds, warmup):
         "fracao_ia_aplicada": round(states.get("applied", 0) / len(packets), 3),
         "aplicacao_ms": field("processing_ms"),
         "latencia_no_app_ms": field("latency_ms"),
+        "aplicar_mapa_ms": field("apply_ms"),
         "estagio1_ms": field("prepare_ms"),
         "estagio2_ms": field("render_ms"),
         "temporal_ms": field("temporal_ms"),
@@ -97,12 +98,14 @@ def main():
     parser.add_argument("--sem-auto", action="store_true", help="Visual fixo (Natural)")
     parser.add_argument("--estabilizar", action="store_true")
     parser.add_argument("--veu", type=float, default=0., help="Remoção de véu fixa (0–1), com --sem-auto")
+    parser.add_argument("--rapido", action="store_true", help="Taxa alta (meta 120 fps, etapa por quadro na GPU)")
+    parser.add_argument("--fps", type=int, default=30, help="FPS pedidos à placa de captura")
     parser.add_argument("--saida", default="benchmark_rov_live.json")
     args = parser.parse_args()
     if args.dispositivo is None and not args.video:
         parser.error("Informe um vídeo ou --dispositivo.")
     if args.dispositivo is not None:
-        source = Source("capture", str(args.dispositivo), args.backend, args.largura, args.altura)
+        source = Source("capture", str(args.dispositivo), args.backend, args.largura, args.altura, args.fps)
     else:
         source = Source("file", str(Path(args.video).resolve()), width=args.largura,
                         height=args.altura, loop=True)
@@ -110,9 +113,10 @@ def main():
     settings = Settings(True, .8, mode="ai", quality=args.qualidade, backend=args.execucao,
                         device_id=args.gpu, ai_noise=.3, ai_sharp=.15,
                         ai_realtime=not args.sem_fluido, ai_specks=0, ai_restore=.35,
-                        ai_auto=not args.sem_auto, stabilize=1. if args.estabilizar else 0., ai_dehaze=args.veu)
+                        ai_auto=not args.sem_auto, stabilize=1. if args.estabilizar else 0., ai_dehaze=args.veu,
+                        ai_fast=args.rapido)
     cv2.setNumThreads(2)
-    result = {"versao": "0.3.22", "python": sys.version.split()[0], "opencv": cv2.__version__,
+    result = {"versao": "0.3.23", "python": sys.version.split()[0], "opencv": cv2.__version__,
               "sistema": platform.platform(), "cpu": platform.processor(),
               "nucleos": os.cpu_count(), "fonte": source.kind,
               "controles": settings.__dict__, **run(source, settings, args.segundos, args.aquecimento)}

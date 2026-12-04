@@ -25,7 +25,7 @@ from processing import Settings
 import capture_devices
 from rov_ai import list_adapters, adapter_label
 
-VERSION = "0.3.22"
+VERSION = "0.3.23"
 
 STYLE = """
 QWidget { background: #0a111a; color: #d5e2ec; font-family: 'Segoe UI'; font-size: 13px; }
@@ -549,6 +549,17 @@ class Window(QMainWindow):
         self.ai_realtime.setChecked(True)
         self.ai_realtime.setToolTip("Analisa em paralelo e reaplica correções com verificação de movimento. Quando a correção neural não serve, usa a restauração temporal, se ativada; caso contrário mostra o original. Desmarque para analisar cada quadro exibido.")
         ai.addRow(self.ai_realtime)
+        self.ai_fast = QCheckBox("Taxa alta: meta 120 fps (GPU)")
+        self.ai_fast.setChecked(str(self.preferences.value("ai_fast", "false")).lower() == "true")
+        self.ai_fast.setToolTip("Para PC com placa de vídeo dedicada, câmera e monitor de 120 Hz. O tratamento "
+                                "completo roda em paralelo numa cópia reduzida e vira um mapa suave de ganho e "
+                                "cor; cada quadro exibido só recebe esse mapa, na GPU. Todo pixel vem do quadro "
+                                "atual da câmera. Nesta taxa ficam de fora: redução de ruído temporal, remoção "
+                                "de partículas e estabilização. Sem GPU dedicada funciona, mas dificilmente "
+                                "passa de 30–60 fps em 1080p.")
+        ai.addRow(self.ai_fast)
+        self.ai_fast.toggled.connect(self.update_settings)
+        self.ai_fast.toggled.connect(lambda on: self.preferences.setValue("ai_fast", "true" if on else "false"))
         self.perf_extra = QCheckBox("Economia extra (níveis 4 e 5)")
         self.perf_extra.setChecked(False)
         self.perf_extra.setToolTip("Para PCs muito fracos: fusão temporal mais leve quando o vídeo não acompanha. "
@@ -765,6 +776,7 @@ class Window(QMainWindow):
         self.ai_realtime.toggled.connect(self.update_settings)
         self.update_settings()
         self.timer = QTimer(self)
+        self.timer.setTimerType(Qt.TimerType.PreciseTimer)
         self.timer.timeout.connect(self.refresh)
         self.timer.start(8)     # 0.3.22: the screen is no longer the limit below 120 fps
         QShortcut(QKeySequence("F11"), self, activated=self.toggle_fullscreen)
@@ -793,7 +805,8 @@ class Window(QMainWindow):
             "auto" if self.ai_backend.currentIndex()==0 else "cpu",int(self.ai_device.currentData()),self.ai_noise.value()/100,self.ai_sharp.value()/100,self.ai_realtime.isChecked(),self.ai_specks.value()/100,self.ai_restore.value()/100,
             self.ai_color.value()/100,self.ai_contrast.value()/100,
             self.visual.currentIndex()==0, 1.0 if self.stabilize.isChecked() else 0.0,
-            self.ai_dehaze.value() / 100, 5 if self.perf_extra.isChecked() else 3)
+            self.ai_dehaze.value() / 100, perf_max=5 if self.perf_extra.isChecked() else 3,
+            ai_fast=self.ai_fast.isChecked())
 
     def update_settings(self, *_):
         classic=self.motor.currentIndex()==1
@@ -1294,6 +1307,8 @@ class Window(QMainWindow):
             stages = (f" ({packet['prepare_ms']:.0f} + {packet['render_ms']:.0f} em paralelo)"
                       if 'render_ms' in packet else "")
             latency = f" | Latência no app: {packet['latency_ms']:.0f} ms" if 'latency_ms' in packet else ""
+            if packet.get('fast'):
+                stages = " (mapa na " + ("GPU" if packet.get('fast_gpu') else "CPU") + ")"
             self.metrics.setText(f"Vídeo: {packet['fps']:.1f} FPS | Aplicação: {packet['processing_ms']:.1f} ms{stages}"
                 f"{latency} | IA: {packet['ai_fps']:.1f} análises/s • {packet['ai_ms']:.0f} ms | "
                 f"Idade da correção: {packet['ai_age_ms']:.0f} ms | {state}"
@@ -1317,6 +1332,8 @@ class Window(QMainWindow):
             "TRATAMENTO DESLIGADO • original" if not packet.get("enabled",True) else
             "AGUARDANDO IA • original" if packet.get("ai_state") in ("waiting", "changed", "expired", "black") else
             "RESTAURAÇÃO TEMPORAL • aguardando IA" if packet.get("ai_state")=="temporal" else
+            ("TRATADA • taxa alta na GPU" if packet.get("fast_gpu") else "TRATADA • taxa alta na CPU")
+            if packet.get("fast") else
             "TRATADA • IA WaterNet" if packet.get("mode")=="ai" else "TRATADA • clássico")
 
     def hold_original(self, held):

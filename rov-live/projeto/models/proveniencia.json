@@ -18,5 +18,11 @@
     "conversao": "SRVGGNetCompact (64 canais, 32 convolucoes, x4) exportado para ONNX opset 17 com eixos dinamicos; diferenca maxima 8e-7 em relacao ao PyTorch",
     "novo_treinamento": false,
     "uso": "somente exportacao, opcional, com aviso gravado na imagem"
+  },
+  "aplicar_rapido": {
+    "arquivo": "aplicar_rapido.onnx",
+    "origem": "gerado por projeto/montar_modelo_rapido.py (sem pesos treinados)",
+    "sha256": "f9f34186fd9471f213b1e07c3ae15adc1994c347a7ecc975c3898e5dcddd6729",
+    "uso": "0.3.23: aplicacao do mapa afim por quadro no modo taxa alta"
   }
 }

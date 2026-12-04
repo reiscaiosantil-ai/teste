@@ -5,12 +5,12 @@ from pathlib import Path
 import shutil
 import tempfile
 
-VERSION = '0.3.22'
+VERSION = '0.3.23'
 NAMES = ['app.py', 'engine.py', 'processing.py', 'rov_ai.py', 'live_ai.py',
          'export_video.py', 'temporal_restore.py', 'capture_devices.py', 'benchmark_live.py',
-         'auto_visual.py', 'stabilize.py', 'performance.py', 'veil.py', 'window_capture.py', 'reconstruct.py', 'recorder.py']
+         'auto_visual.py', 'stabilize.py', 'performance.py', 'veil.py', 'window_capture.py', 'reconstruct.py', 'recorder.py', 'fast_path.py']
 # 0.3.18: optional model of the experimental reconstruction (export only).
-MODELS = ['realesr_general_x4v3.onnx']
+MODELS = ['realesr_general_x4v3.onnx', 'aplicar_rapido.onnx']
 
 
 def install(root):
