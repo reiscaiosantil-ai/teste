@@ -45,11 +45,14 @@ class Enhancer:
         self.gains = None
         self.atmosphere = None
         self.previous_small = None
+        self.veil_map, self.veil_size, self.veil_elapsed, self.veil_amount = None, None, 0., None
+        self.veil_period = .03
         self.clahe = cv2.createCLAHE(clipLimit=1.6, tileGridSize=(8, 8))
 
     def reset(self):
         self.gains = self.atmosphere = None
         self.previous_small = None
+        self.veil_map, self.veil_elapsed = None, 0.
         if self.temporal is not None:
             self.temporal.reset()
         if self.stabilizer is not None:
@@ -137,7 +140,7 @@ class Enhancer:
         self.gains = target if self.gains is None else self.gains + alpha * (target - self.gains)
         gains = 1 + (self.gains - 1) * settings.color
         # Estimate the veil on received pixels before gamma/color/contrast changes.
-        work = self._dehaze(frame, settings.haze, alpha) if settings.haze > 0 else frame
+        work = self._dehaze(frame, settings.haze, dt) if settings.haze > 0 else frame
         if settings.color > 0 or settings.exposure != 0:
             x = np.arange(256, dtype=np.float32)
             # Lift shadows with a bounded gamma rather than saturating highlights.
@@ -154,9 +157,38 @@ class Enhancer:
             work = cv2.bilateralFilter(work, 5, 18, 18)
         return cv2.addWeighted(frame, 1 - settings.strength, work, settings.strength, 0)
 
-    def _dehaze(self, frame, amount, alpha):
+    def _dehaze(self, frame, amount, dt):
         # UDCP-inspired blue/green prior + a guided transmission map. Heuristic
         # restoration, not calibrated radiometry or a learned/generative model.
+        h, w = frame.shape[:2]
+        # 0.3.25: the veil changes slowly, so its coarse estimate (320 pixels
+        # wide, already smoothed) is refreshed about 30 times per second of
+        # video and reused in between; at 60 fps and above this was most of
+        # the cost. Counted in video time (dt), not wall-clock time.
+        self.veil_elapsed += min(max(dt, .001), .5)
+        if (self.veil_map is None or self.veil_size != (h, w) or amount != self.veil_amount
+                or self.veil_elapsed >= self.veil_period):
+            alpha = 1 - math.exp(-self.veil_elapsed / 0.4)
+            self.veil_map = self._veil_estimate(frame, amount, alpha)
+            self.veil_size, self.veil_amount, self.veil_elapsed = (h, w), amount, 0.
+        inverse = cv2.resize(self.veil_map, (w, h), interpolation=cv2.INTER_LINEAR)
+        # 0.3.25: the result only ever replaced the luminance, and luminance
+        # is a fixed weighted sum of B, G and R, so the inversion is done on
+        # the luminance plane alone (one float plane instead of three, one
+        # color conversion each way instead of three). Same picture, except
+        # where a single color channel used to clip before the sum.
+        ycc = cv2.cvtColor(frame, cv2.COLOR_BGR2YCrCb)
+        air = float(self.atmosphere[0] * 29.07 + self.atmosphere[1] * 149.685 + self.atmosphere[2] * 76.245)
+        luminance = cv2.subtract(ycc[:, :, 0], air, dtype=cv2.CV_32F)
+        cv2.multiply(luminance, inverse, dst=luminance)
+        cv2.add(luminance, air, dst=luminance)
+        ycc[:, :, 0] = cv2.convertScaleAbs(cv2.max(luminance, 0, dst=luminance))
+        # Dehaze changes luminance only: do not let the veil estimate invent
+        # red/blue chroma in neutral walls, lamps or suspended particles.
+        return cv2.cvtColor(ycc, cv2.COLOR_YCrCb2BGR)
+
+    def _veil_estimate(self, frame, amount, alpha):
+        """Inverse transmission on a coarse grid (stateful: smooths the water color)."""
         h, w = frame.shape[:2]
         sw = min(w, 320)
         sh = max(8, round(h * sw / w))
@@ -184,20 +216,7 @@ class Enhancer:
         guide = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
         transmission = guided_filter(guide, transmission, radius=7, epsilon=.001)
         transmission = np.clip(transmission, .40, 1)
-        inverse = cv2.resize(1 / transmission, (w, h), interpolation=cv2.INTER_LINEAR)
-        air = tuple(float(value * 255) for value in self.atmosphere) + (0.0,)
-        # OpenCV's SIMD operations avoid slow full-frame NumPy channel broadcasting.
-        result = cv2.subtract(frame, air, dtype=cv2.CV_32F)
-        cv2.multiply(result, cv2.merge([inverse, inverse, inverse]), dst=result)
-        cv2.add(result, air, dst=result)
-        cv2.max(result, 0, dst=result)
-        restored = cv2.convertScaleAbs(result)
-        # Dehaze changes luminance only: do not let the veil estimate invent
-        # red/blue chroma in neutral walls, lamps or suspended particles.
-        original_ycc = cv2.cvtColor(frame, cv2.COLOR_BGR2YCrCb)
-        restored_ycc = cv2.cvtColor(restored, cv2.COLOR_BGR2YCrCb)
-        original_ycc[:, :, 0] = restored_ycc[:, :, 0]
-        return cv2.cvtColor(original_ycc, cv2.COLOR_YCrCb2BGR)
+        return 1 / transmission
 
 
 def guided_filter(guide, source, radius=7, epsilon=.001):

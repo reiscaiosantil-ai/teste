@@ -18,6 +18,8 @@ from fast_path import FastPath
 import capture_devices
 from performance import Governor, LEVEL_TEXT
 
+CLASSIC_THREADS = max(2, min(4, (os.cpu_count() or 4) // 2))
+
 MAX_BYTES = 1920 * 1080 * 3
 
 
@@ -353,6 +355,7 @@ class Session:
         self._live_active = False
         self.fast = None            # 0.3.23: created on first use
         self._fast_active = False
+        self._cv_threads = None
         # Two-stage live pipeline: stage 1 keeps frame-order state (temporal
         # fusion, AI submission); stage 2 finishes frames. One slot between
         # them, replaced by the newest job: never a queue that builds delay.
@@ -467,6 +470,9 @@ class Session:
                                   skipped, (source_w, source_h), info["filter_error"], settings,
                                   info["processor"], info)
                     continue
+                if active and self._cv_threads != 2:
+                    cv2.setNumThreads(2)
+                    self._cv_threads = 2
                 if active:
                     self._live_active = True
                     prepared = self.live_ai.prepare(frame, settings, seq, received)
@@ -480,6 +486,13 @@ class Session:
                 if self._live_active:
                     self.live_ai.reset()
                     self._live_active = False
+                # 0.3.25: outside the AI path nothing else competes for the
+                # processor, so OpenCV may use more cores (color conversion
+                # and local contrast scale almost linearly).
+                threads = CLASSIC_THREADS if settings.mode != 'ai' else 2
+                if threads != self._cv_threads:
+                    cv2.setNumThreads(threads)
+                    self._cv_threads = threads
                 enhanced = enhancer.process(frame, settings, start - last_time)
             except Exception:
                 self.message = "Erro no tratamento. Imagem original preservada; reinicie a sessão."

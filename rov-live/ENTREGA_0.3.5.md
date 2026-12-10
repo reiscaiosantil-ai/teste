@@ -223,6 +223,29 @@ Na 0.3.23 o modo Taxa alta encerrava o programa no Windows ("access violation") 
 
 A causa foi deduzida dos dois relatos de travamento; a correção NÃO foi executada no Windows nem com GPU. Testes: 126 passam.
 
+## 0.3.25 — Modo clássico mais fluido
+
+Três mudanças no caminho clássico (sem IA), sem alterar os controles:
+
+- Remoção de véu só no plano de luminância. O resultado já substituía apenas a luminância; agora a inversão é feita nesse plano (um plano em ponto flutuante em vez de três, uma conversão de cor em vez de três).
+- Estimativa do véu (grade de 320 pixels, suavizada) refeita cerca de 30 vezes por segundo de vídeo e reaproveitada entre elas. A 30 fps nada muda; a 60 fps ou mais, metade ou mais dos quadros deixa de pagar a estimativa.
+- No modo clássico o OpenCV usa até 4 núcleos (antes 2); com a IA ligada continua em 2.
+
+Medido aqui (Linux, 4 núcleos), só o tratamento, por quadro:
+
+| Resolução | Antes | Depois (vídeo de 30 fps) | Depois (vídeo de 60 fps) |
+|---|---|---|---|
+| 960×540 | 19,6 ms (51 fps) | 14,4 ms (70 fps) | 11,6 ms (86 fps) |
+| 1920×1080 | 46,4 ms (22 fps) | 30,8 ms (32 fps) | 27,5 ms (36 fps) |
+
+Ponta a ponta (captura de um vídeo de 120 fps + tratamento + publicação, mesmo ambiente): 960×540 de 38 para 62 fps; 1920×1080 de 14 para 21 fps.
+
+Em 1080p o que resta é a ida e volta ao espaço Lab e o contraste local (CLAHE); mantidos para não mudar a aparência.
+
+Diferença de imagem em relação à 0.3.24: média de 1 nível em 255, 99,9% dos pixels dentro de 10 níveis, máximo de 24 (onde um canal de cor saturava antes da soma). Não comparado em vídeo real do BlueROV.
+
+Medidor: `benchmark_live.py --classico`. Testes: 130 passam (4 novos em `test_classico_0325.py`). Não executado no Windows.
+
 ## 4. Como atualizar no pendrive (offline)
 
 1. Feche o ROV Live.

@@ -99,6 +99,7 @@ def main():
     parser.add_argument("--estabilizar", action="store_true")
     parser.add_argument("--veu", type=float, default=0., help="Remoção de véu fixa (0–1), com --sem-auto")
     parser.add_argument("--rapido", action="store_true", help="Taxa alta (meta 120 fps, etapa por quadro na GPU)")
+    parser.add_argument("--classico", action="store_true", help="Mede o modo clássico (sem IA)")
     parser.add_argument("--mapa-cpu", action="store_true", help="Com --rapido: etapa por quadro na CPU (IA na GPU)")
     parser.add_argument("--fps", type=int, default=30, help="FPS pedidos à placa de captura")
     parser.add_argument("--saida", default="benchmark_rov_live.json")
@@ -116,10 +117,12 @@ def main():
                         ai_realtime=not args.sem_fluido, ai_specks=0, ai_restore=.35,
                         ai_auto=not args.sem_auto, stabilize=1. if args.estabilizar else 0., ai_dehaze=args.veu,
                         ai_fast=args.rapido)
+    if args.classico:
+        settings = Settings(True, .8, 0., .15, 1.3, .8, False, "classic")
     if args.mapa_cpu:
         os.environ["ROV_FAST_APPLY"] = "cpu"
     cv2.setNumThreads(2)
-    result = {"versao": "0.3.24", "python": sys.version.split()[0], "opencv": cv2.__version__,
+    result = {"versao": "0.3.25", "python": sys.version.split()[0], "opencv": cv2.__version__,
               "sistema": platform.platform(), "cpu": platform.processor(),
               "nucleos": os.cpu_count(), "fonte": source.kind,
               "controles": settings.__dict__, **run(source, settings, args.segundos, args.aquecimento)}
