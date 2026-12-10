@@ -27,16 +27,12 @@ if defined ROV_VIDEO (
     set /p "ROV_INDEX=Indice DirectShow da placa [0]: "
     if not defined ROV_INDEX set "ROV_INDEX=0"
 )
-for %%R in ("960 540" "1920 1080") do call :medir %%~R
-echo.
-echo Resultados na pasta logs (benchmark_rapido_*.json). Envie-os junto com o modelo da GPU.
-pause
-exit /b 0
-
-:medir
+for %%R in ("960 540" "1920 1080") do call :medir
 if defined ROV_VIDEO (
-    "%ROV_PYTHON%" -u "%ROV_APP%" %ROV_SOURCE% --largura %1 --altura %2 --rapido --segundos 30 --saida logs\benchmark_rapido_%1x%2.json
+    "%ROV_PYTHON%" -u "%ROV_APP%" %ROV_SOURCE% --rapido --mapa-cpu --largura %1 --altura %2 --segundos 30 --saida logs\benchmark_rapido_cpu_%1x%2.json
+    "%ROV_PYTHON%" -u "%ROV_APP%" %ROV_SOURCE% --rapido --largura %1 --altura %2 --segundos 30 --saida logs\benchmark_rapido_gpu_%1x%2.json
 ) else (
-    "%ROV_PYTHON%" -u "%ROV_APP%" --dispositivo %ROV_INDEX% --largura %1 --altura %2 --rapido --fps 120 --segundos 30 --saida logs\benchmark_rapido_placa_%1x%2.json
+    "%ROV_PYTHON%" -u "%ROV_APP%" --dispositivo %ROV_INDEX% --rapido --mapa-cpu --fps 120 --largura %1 --altura %2 --segundos 30 --saida logs\benchmark_rapido_cpu_placa_%1x%2.json
+    "%ROV_PYTHON%" -u "%ROV_APP%" --dispositivo %ROV_INDEX% --rapido --fps 120 --largura %1 --altura %2 --segundos 30 --saida logs\benchmark_rapido_gpu_placa_%1x%2.json
 )
 exit /b 0

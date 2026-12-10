@@ -20,13 +20,14 @@ import time
 import cv2
 import numpy as np
 
-from rov_ai import list_adapters, best_adapter, adapter_label
+from rov_ai import list_adapters, best_adapter, adapter_label, GPU_LOCK
 from temporal_restore import working_frame
 
 MODEL = Path(__file__).parent / "models" / "aplicar_rapido.onnx"
 GRID = (320, 180)        # where the map is fitted (width, height)
 ANALYSIS = (640, 360)    # frame given to the full pipeline
-IDENTITY = np.concatenate([np.ones((1, 3, 2, 2), np.float32), np.zeros((1, 3, 2, 2), np.float32)], 1)
+IDENTITY = np.concatenate([np.ones((1, 3, GRID[1], GRID[0]), np.float32),
+                           np.zeros((1, 3, GRID[1], GRID[0]), np.float32)], 1)
 
 
 def fit_map(source, treated, radius=6, eps=40., low=.4, high=3.):
@@ -61,15 +62,19 @@ def apply_map(frame, mapping, sharp=0.):
 
 
 class Applier:
-    """The per-frame graph on DirectML (GPU) when available, else on the CPU."""
+    """The per-frame graph on DirectML (GPU) when available, else on the CPU.
+
+    0.3.24: the session is built for one frame size, with every dimension
+    fixed (DirectML is most reliable with static shapes), and rebuilt if the
+    size changes. ROV_FAST_APPLY=cpu forces the CPU.
+    """
     def __init__(self, backend="auto", device_id=-1):
         import onnxruntime as ort
-        opts = ort.SessionOptions()
-        opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
-        opts.enable_mem_pattern = False
-        opts.intra_op_num_threads = int(os.environ.get("ROV_FAST_THREADS", max(2, min(4, (os.cpu_count() or 4) - 2))))
-        self.adapter, self.fallback, self.session = None, "", None
-        if backend == "auto" and "DmlExecutionProvider" in ort.get_available_providers():
+        self.ort = ort
+        self.adapter, self.fallback, self.session, self.size = None, "", None, None
+        self.device_id = None
+        forced = os.environ.get("ROV_FAST_APPLY", "").lower() == "cpu"
+        if backend == "auto" and not forced and "DmlExecutionProvider" in ort.get_available_providers():
             adapters = list_adapters()
             device_id = int(device_id)
             if device_id < 0:
@@ -77,18 +82,36 @@ class Applier:
                 device_id = self.adapter["index"] if self.adapter else 0
             else:
                 self.adapter = next((a for a in adapters if a["index"] == device_id), None)
+            self.device_id = device_id
+        self.gpu = self.device_id is not None
+        self.providers = ["DmlExecutionProvider" if self.gpu else "CPUExecutionProvider"]
+
+    def _options(self, height, width):
+        opts = self.ort.SessionOptions()
+        opts.execution_mode = self.ort.ExecutionMode.ORT_SEQUENTIAL
+        opts.enable_mem_pattern = False
+        opts.intra_op_num_threads = int(os.environ.get("ROV_FAST_THREADS", max(2, min(4, (os.cpu_count() or 4) - 2))))
+        for name, value in (("H", height), ("W", width), ("h", GRID[1]), ("w", GRID[0])):
+            opts.add_free_dimension_override_by_name(name, int(value))
+        return opts
+
+    def _build(self, height, width):
+        self.session = None
+        if self.gpu:
             try:
-                self.session = ort.InferenceSession(str(MODEL), sess_options=opts, providers=[
-                    ("DmlExecutionProvider", {"device_id": device_id}), "CPUExecutionProvider"])
+                with GPU_LOCK:
+                    self.session = self.ort.InferenceSession(str(MODEL), sess_options=self._options(height, width),
+                        providers=[("DmlExecutionProvider", {"device_id": self.device_id}), "CPUExecutionProvider"])
             except Exception as exc:
                 self.fallback = f"DirectML indisponível ({type(exc).__name__}); usando CPU"
-                self.adapter = None
         if self.session is None:
-            self.session = ort.InferenceSession(str(MODEL), sess_options=opts, providers=["CPUExecutionProvider"])
+            self.session = self.ort.InferenceSession(str(MODEL), sess_options=self._options(height, width),
+                                                     providers=["CPUExecutionProvider"])
         self.providers = self.session.get_providers()
         self.gpu = self.providers[0] == "DmlExecutionProvider"
         if not self.gpu:
             self.adapter = None
+        self.size = (height, width)
 
     @property
     def description(self):
@@ -97,8 +120,13 @@ class Applier:
 
     def run(self, frame, mapping, sharp=0.):
         frame = np.ascontiguousarray(frame)
-        return self.session.run(None, {"frame": frame[None], "mapa": mapping,
-                                       "nitidez": np.array([sharp], np.float32)})[0][0]
+        if self.size != frame.shape[:2]:
+            self._build(*frame.shape[:2])
+        feeds = {"frame": frame[None], "mapa": mapping, "nitidez": np.array([sharp], np.float32)}
+        if self.gpu:
+            with GPU_LOCK:
+                return self.session.run(None, feeds)[0][0]
+        return self.session.run(None, feeds)[0][0]
 
 
 class FastPath:
@@ -161,20 +189,25 @@ class FastPath:
         dt = .008 if self.last_time is None else min(.25, max(.001, start - self.last_time))
         self.last_time = start
         with self.condition:
-            # Without a GPU the analysis competes with the per-frame step for
-            # the same cores: a slow map update costs less than lost frames.
-            if self.pending is None and start - self.last_submit >= (1 / 30 if self.applier.gpu else 1 / 5):
+            # 0.3.24: the GPU serves ONE of the two jobs. Two DirectML sessions
+            # running at the same time crashed the process (access violation)
+            # on a GeForce MX350. With the per-frame step on the GPU, the
+            # network analysis runs on the CPU; with it on the CPU, the
+            # analysis keeps the executor chosen by the operator.
+            backend = "cpu" if self.applier.gpu else settings.backend
+            # An analysis on the CPU competes with capture and display for the
+            # same cores: a slower map update costs less than lost frames.
+            interval = 1 / 5 if backend == "cpu" else 1 / 15
+            if self.pending is None and start - self.last_submit >= interval:
                 # Stabilization would move the treated view away from the source.
-                self.pending = (frame, replace(settings, stabilize=0.), seq, received)
+                self.pending = (frame, replace(settings, stabilize=0., backend=backend), seq, received)
                 self.last_submit = start
                 self.condition.notify()
             target, info, failed = self.target, dict(self.info), self.failed
             analysis_ms, analysis_hz, analysis_at = self.analysis_ms, self.analysis_hz, self.analysis_at
         if target is not None:
-            if self.current is None or self.current.shape != target.shape:
-                self.current = IDENTITY if self.current is None else target
-                if self.current.shape != target.shape:
-                    self.current = np.broadcast_to(self.current[:, :, :1, :1], target.shape).copy()
+            if self.current is None:
+                self.current = IDENTITY
             # A new analysis eases in over ~0.1 s instead of popping.
             self.current = self.current + np.float32(1 - np.exp(-dt / .1)) * (target - self.current)
         mapping = IDENTITY if self.current is None else self.current

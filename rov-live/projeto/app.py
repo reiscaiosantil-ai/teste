@@ -25,7 +25,7 @@ from processing import Settings
 import capture_devices
 from rov_ai import list_adapters, adapter_label
 
-VERSION = "0.3.23"
+VERSION = "0.3.24"
 
 STYLE = """
 QWidget { background: #0a111a; color: #d5e2ec; font-family: 'Segoe UI'; font-size: 13px; }

@@ -212,6 +212,17 @@ Também: temporizador da tela preciso (8 ms); a etapa de leitura de quadros espe
 
 Testes: 124 passam (6 novos em `test_taxa_alta_0323.py`: grafo igual à referência ±1 nível, identidade, reprodução de um tratamento em resolução cheia, textura em áreas lisas, acompanhamento da análise, opção na interface).
 
+## 0.3.24 — Correção do travamento do modo Taxa alta
+
+Na 0.3.23 o modo Taxa alta encerrava o programa no Windows ("access violation") num PC com GeForce MX350: a análise da rede (WaterNet) e a etapa por quadro usavam DirectML ao mesmo tempo, em sessões diferentes. Dois relatos, um com as duas sessões executando e outro com uma sendo criada enquanto a outra executava.
+
+- A GPU passa a servir uma tarefa só. Com a etapa por quadro na GPU, a análise da rede roda na CPU (até 5 vezes por segundo). Com a etapa por quadro na CPU, a análise continua no executor escolhido.
+- Trava única para todo uso de DirectML no processo (criação e execução de sessão), para as trocas de modo.
+- A sessão da etapa por quadro é criada com todas as dimensões fixas para o tamanho do quadro (mais confiável em DirectML) e refeita se o tamanho mudar.
+- Medidor: `--mapa-cpu` mede a variante com a etapa por quadro na CPU e a IA na GPU. `MEDIR_120FPS.cmd` mede as duas variantes; a da CPU primeiro, para haver resultado mesmo se a da GPU falhar.
+
+A causa foi deduzida dos dois relatos de travamento; a correção NÃO foi executada no Windows nem com GPU. Testes: 126 passam.
+
 ## 4. Como atualizar no pendrive (offline)
 
 1. Feche o ROV Live.

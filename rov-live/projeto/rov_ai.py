@@ -4,8 +4,14 @@ Not a newly trained network; not validated for inspection or live operation.
 from pathlib import Path
 import os
 import sys
+import threading
 import cv2
 import numpy as np
+
+# 0.3.24: one DirectML job at a time in this process. Creating or running a
+# second DirectML session while another one runs crashed the process (access
+# violation) on a GeForce MX350.
+GPU_LOCK = threading.RLock()
 
 _ADAPTERS = None
 
@@ -214,8 +220,9 @@ class RovAI:
             else:
                 self.adapter=next((a for a in adapters if a['index']==device_id),None)
             try:
-                self.session=ort.InferenceSession(model,sess_options=opts,
-                    providers=[('DmlExecutionProvider',{'device_id':device_id}),'CPUExecutionProvider'])
+                with GPU_LOCK:
+                    self.session=ort.InferenceSession(model,sess_options=opts,
+                        providers=[('DmlExecutionProvider',{'device_id':device_id}),'CPUExecutionProvider'])
             except Exception as exc:
                 # A driver/adapter problem must not leave the operator without IA.
                 self.fallback=f'DirectML indisponível ({type(exc).__name__}); usando CPU'
@@ -254,7 +261,12 @@ class RovAI:
         gc=np.clip((rgb.astype(np.float32)/255)**.7*255,0,255).astype(np.uint8)
         lab=cv2.cvtColor(rgb,cv2.COLOR_RGB2LAB);lab[:,:,0]=self.clahe.apply(lab[:,:,0]);he=cv2.cvtColor(lab,cv2.COLOR_LAB2RGB)
         feeds={name:np.ascontiguousarray(a.transpose(2,0,1)[None],dtype=np.float32)/255 for name,a in zip(['rgb','wb','he','gc'],[rgb,wb,he,gc])}
-        out=self.session.run(None,feeds)[0][0].transpose(1,2,0)
+        if self.providers[0]=='DmlExecutionProvider':
+            with GPU_LOCK:
+                out=self.session.run(None,feeds)[0]
+        else:
+            out=self.session.run(None,feeds)[0]
+        out=out[0].transpose(1,2,0)
         if not np.isfinite(out).all():raise RuntimeError('Saída da IA inválida.')
         # Transfer a smooth, bounded correction, not low-resolution textures.
         delta=np.clip(out*255-rgb.astype(np.float32),-80,80)

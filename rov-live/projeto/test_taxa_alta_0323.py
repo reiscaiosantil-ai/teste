@@ -100,3 +100,45 @@ def test_setting_reaches_the_engine(qtbot=None):
     finally:
         window.preferences.setValue("ai_fast", "false")
         window.close()
+
+
+def test_gpu_serves_one_job_only():
+    """0.3.24: per-frame step on the GPU -> network analysis on the CPU."""
+    class GpuApplier(fast_path.Applier):
+        def __init__(self, backend, device):
+            super().__init__("cpu")
+            self.pretend = True
+
+        def run(self, frame, mapping, sharp=0.):
+            output = super().run(frame, mapping, sharp)
+            self.gpu = self.pretend
+            return output
+
+    class Recorder(FakeAI):
+        def process(self, frame, settings, seq, received):
+            self.backends = getattr(self, "backends", []) + [settings.backend]
+            return super().process(frame, settings, seq, received)
+
+    for pretend, expected in ((True, "cpu"), (False, "auto")):
+        ai = Recorder()
+        def factory(backend, device, pretend=pretend):
+            applier = GpuApplier(backend, device)
+            applier.pretend = applier.gpu = pretend
+            return applier
+        path = fast_path.FastPath(ai, factory)
+        try:
+            frame = scene(640, 360)
+            for seq in range(1, 40):
+                time.sleep(.01)
+                path.process(frame, Settings(mode="ai", backend="auto", ai_fast=True), seq, time.perf_counter())
+            assert ai.backends and set(ai.backends) == {expected}
+        finally:
+            path.close()
+
+
+def test_size_change_rebuilds_the_session():
+    applier = fast_path.Applier("cpu")
+    for width, height in ((640, 360), (960, 540), (640, 360)):
+        frame = scene(width, height)
+        assert np.array_equal(applier.run(frame, fast_path.IDENTITY, 0.), frame)
+        assert applier.size == (height, width)
