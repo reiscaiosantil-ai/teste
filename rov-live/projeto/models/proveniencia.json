@@ -1,0 +1,28 @@
+{
+  "upstream": "https://github.com/tnwei/waternet",
+  "commit": "2091896881fe0dfa5fb96007f29021a6067259cb",
+  "weights_url": "https://www.dropbox.com/s/g3ttnbjgi1pjp0v/replicated-waternet-256x256-20220529.pt?dl=1",
+  "weights_sha256": "a1357478926034a9f55aae7197608aa06ad64094327f147b49adc301928083e6",
+  "new_training": false,
+  "models": {
+    "waternet_fast.onnx": "2b9cc30dcc4cd2c4b1c8328f98f42e3aecc582cb787fe87d7e72417e359fb7b4",
+    "waternet.onnx": "509aab504d8fc0c99dde6d6e400e07798fe9a197efe7cd70c40f3347d2832932"
+  },
+  "reconstrucao_experimental": {
+    "modelo": "realesr_general_x4v3.onnx",
+    "sha256": "41bc536cbf3ed84ce5612ee1708a25c27c3a48e90d48d7fe33f061f8602570a2",
+    "upstream": "https://github.com/xinntao/Real-ESRGAN",
+    "licenca": "BSD-3-Clause",
+    "pesos_url": "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesr-general-x4v3.pth",
+    "pesos_sha256": "8dc7edb9ac80ccdc30c3a5dca6616509367f05fbc184ad95b731f05bece96292",
+    "conversao": "SRVGGNetCompact (64 canais, 32 convolucoes, x4) exportado para ONNX opset 17 com eixos dinamicos; diferenca maxima 8e-7 em relacao ao PyTorch",
+    "novo_treinamento": false,
+    "uso": "somente exportacao, opcional, com aviso gravado na imagem"
+  },
+  "aplicar_rapido": {
+    "arquivo": "aplicar_rapido.onnx",
+    "origem": "gerado por projeto/montar_modelo_rapido.py (sem pesos treinados)",
+    "sha256": "f9f34186fd9471f213b1e07c3ae15adc1994c347a7ecc975c3898e5dcddd6729",
+    "uso": "0.3.23: aplicacao do mapa afim por quadro no modo taxa alta"
+  }
+}
