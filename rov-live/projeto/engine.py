@@ -454,6 +454,14 @@ class Session:
                 active = (settings.enabled and settings.strength > 0 and
                           settings.mode == 'ai' and settings.ai_realtime)
                 fast = active and getattr(settings, "ai_fast", False)
+                if (not fast and getattr(settings, "ai_fast", False) and settings.enabled
+                        and settings.strength > 0 and settings.mode == "classic"):
+                    # 0.3.26: classic through the high-rate path, only when the
+                    # per-frame step really runs on the GPU (on the CPU the
+                    # direct classic treatment is faster).
+                    if self.fast is None:
+                        self.fast = FastPath(self.live_ai)
+                    fast = self.fast.on_gpu(settings)
                 if fast != self._fast_active:
                     # The two paths share the analysis state: start clean.
                     self.live_ai.reset()

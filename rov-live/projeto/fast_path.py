@@ -26,6 +26,9 @@ from temporal_restore import working_frame
 MODEL = Path(__file__).parent / "models" / "aplicar_rapido.onnx"
 GRID = (320, 180)        # where the map is fitted (width, height)
 ANALYSIS = (640, 360)    # frame given to the full pipeline
+# 0.3.26: the classic local contrast changes over shorter distances than the
+# network's correction; a tighter fit reproduces it better (measured).
+CLASSIC_FIT = {"radius": 2, "eps": 10.}
 IDENTITY = np.concatenate([np.ones((1, 3, GRID[1], GRID[0]), np.float32),
                            np.zeros((1, 3, GRID[1], GRID[0]), np.float32)], 1)
 
@@ -144,6 +147,9 @@ class FastPath:
         self.last_submit = 0.
         self.last_time = None
         self.failed = False
+        self.mode = None
+        self.classic = None         # 0.3.26: classic treatment, analysis thread only
+        self.classic_time = None
         self.thread = threading.Thread(target=self._analyse, name="ROV-analise", daemon=True)
         self.thread.start()
 
@@ -165,9 +171,24 @@ class FastPath:
             try:
                 start = time.perf_counter()
                 small = working_frame(frame, *ANALYSIS)
-                self.live_ai.perf_level = 0
-                treated, info = self.live_ai.process(small, settings, seq, received)
-                mapping = fit_map(small, treated)
+                if settings.mode == "ai":
+                    self.live_ai.perf_level = 0
+                    treated, info = self.live_ai.process(small, settings, seq, received)
+                    fit = {}
+                else:
+                    # 0.3.26: the classic treatment measured the same way.
+                    if self.classic is None:
+                        from processing import Enhancer
+                        self.classic = Enhancer()
+                    elapsed = 1 / 30 if self.classic_time is None else received - self.classic_time
+                    if not 0 < elapsed < 1:
+                        self.classic.reset()
+                        elapsed = 1 / 30
+                    self.classic_time = received
+                    treated = self.classic.process(small, settings, elapsed)
+                    info = {"ai_state": "applied", "filter_error": False, "processor": "Clássico"}
+                    fit = CLASSIC_FIT
+                mapping = fit_map(small, treated, **fit)
                 now = time.perf_counter()
                 count += 1
                 with self.condition:
@@ -180,12 +201,21 @@ class FastPath:
                 with self.condition:
                     self.failed = True
 
-    def process(self, frame, settings, seq, received):
-        """Treated frame and information, for the frame given (in order)."""
-        start = time.perf_counter()
+    def on_gpu(self, settings):
+        """Create the per-frame step for these settings; True when it runs on the GPU."""
         key = (settings.backend, settings.device_id)
         if self.applier is None or key != self.applier_key:
             self.applier, self.applier_key = self.factory(*key), key
+        return self.applier.gpu
+
+    def process(self, frame, settings, seq, received):
+        """Treated frame and information, for the frame given (in order)."""
+        start = time.perf_counter()
+        self.on_gpu(settings)
+        if settings.mode != self.mode:
+            self.reset()               # never ease one treatment's map into another
+            self.mode, self.classic_time = settings.mode, None
+        classic = settings.mode != "ai"
         dt = .008 if self.last_time is None else min(.25, max(.001, start - self.last_time))
         self.last_time = start
         with self.condition:
@@ -197,7 +227,7 @@ class FastPath:
             backend = "cpu" if self.applier.gpu else settings.backend
             # An analysis on the CPU competes with capture and display for the
             # same cores: a slower map update costs less than lost frames.
-            interval = 1 / 5 if backend == "cpu" else 1 / 15
+            interval = 1 / 30 if classic else 1 / 5 if backend == "cpu" else 1 / 15
             if self.pending is None and start - self.last_submit >= interval:
                 # Stabilization would move the treated view away from the source.
                 self.pending = (frame, replace(settings, stabilize=0., backend=backend), seq, received)
@@ -211,7 +241,8 @@ class FastPath:
             # A new analysis eases in over ~0.1 s instead of popping.
             self.current = self.current + np.float32(1 - np.exp(-dt / .1)) * (target - self.current)
         mapping = IDENTITY if self.current is None else self.current
-        output = self.applier.run(frame, mapping, min(1., getattr(settings, "ai_sharp", 0.) * 1.5))
+        output = self.applier.run(frame, mapping,
+                                  0. if classic else min(1., getattr(settings, "ai_sharp", 0.) * 1.5))
         state = info.get("ai_state", "waiting") if target is not None else "waiting"
         if state not in ("applied", "global", "temporal", "black"):
             state = "applied" if target is not None else "waiting"

@@ -52,3 +52,46 @@ def test_output_is_stable_between_estimates():
     outputs = [enhancer.process(frame, CLASSIC, 1 / 120) for _ in range(40)]
     assert float(cv2.absdiff(outputs[-1], outputs[-2]).mean()) < .6
     assert outputs[-1].shape == frame.shape and outputs[-1].dtype == np.uint8
+
+
+def test_classic_through_the_high_rate_path():
+    """0.3.26: the classic look, measured on a reduced copy and applied per frame."""
+    import time
+    import fast_path
+    path = fast_path.FastPath(None, lambda backend, device: fast_path.Applier("cpu"))
+    try:
+        frame = scene(960, 540)
+        settings = Settings(True, .8, 0., .15, 1.3, .8, False, "classic", ai_fast=True)
+        for seq in range(1, 70):
+            time.sleep(.01)
+            output, info = path.process(frame, settings, seq, time.perf_counter())
+        direct = Enhancer()
+        for _ in range(20):
+            reference = direct.process(frame, settings, 1 / 30)
+        assert info["fast"] and info["ai_state"] == "applied" and "Clássico" in info["processor"]
+        # The look (smooth part of the change) is reproduced; pixel-level
+        # noise is amplified differently and is not compared.
+        smooth = lambda a, b: float(np.abs(cv2.GaussianBlur(a.astype(np.float32) - b.astype(np.float32),
+                                                            (0, 0), 4)).mean())
+        assert smooth(output, reference) < .4 * smooth(frame, reference)
+        # Switching treatment starts from a clean map.
+        path.mode = "ai"
+        _, info = path.process(frame, settings, 100, time.perf_counter())
+        assert info["ai_state"] == "waiting"
+    finally:
+        path.close()
+
+
+def test_engine_uses_the_path_for_classic_only_on_gpu():
+    import fast_path
+
+    class Stub:
+        def __init__(self, gpu):
+            self.gpu = gpu
+
+    for gpu in (True, False):
+        path = fast_path.FastPath(None, lambda backend, device, gpu=gpu: Stub(gpu))
+        try:
+            assert path.on_gpu(Settings(mode="classic", ai_fast=True)) is gpu
+        finally:
+            path.close()

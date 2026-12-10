@@ -118,11 +118,11 @@ def main():
                         ai_auto=not args.sem_auto, stabilize=1. if args.estabilizar else 0., ai_dehaze=args.veu,
                         ai_fast=args.rapido)
     if args.classico:
-        settings = Settings(True, .8, 0., .15, 1.3, .8, False, "classic")
+        settings = Settings(True, .8, 0., .15, 1.3, .8, False, "classic", ai_fast=args.rapido)
     if args.mapa_cpu:
         os.environ["ROV_FAST_APPLY"] = "cpu"
     cv2.setNumThreads(2)
-    result = {"versao": "0.3.25", "python": sys.version.split()[0], "opencv": cv2.__version__,
+    result = {"versao": "0.3.26", "python": sys.version.split()[0], "opencv": cv2.__version__,
               "sistema": platform.platform(), "cpu": platform.processor(),
               "nucleos": os.cpu_count(), "fonte": source.kind,
               "controles": settings.__dict__, **run(source, settings, args.segundos, args.aquecimento)}

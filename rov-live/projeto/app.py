@@ -25,7 +25,7 @@ from processing import Settings
 import capture_devices
 from rov_ai import list_adapters, adapter_label
 
-VERSION = "0.3.25"
+VERSION = "0.3.26"
 
 STYLE = """
 QWidget { background: #0a111a; color: #d5e2ec; font-family: 'Segoe UI'; font-size: 13px; }
@@ -519,10 +519,22 @@ class Window(QMainWindow):
                                   "(profundidade, hora) acompanha a correção e pode balançar um pouco.")
         self.strength = fit(self.number(0, 100, 80, 5, " %"))
         controls.addRow("Intensidade", self.strength)
+        self.ai_fast = QCheckBox("Taxa alta (placa de vídeo)")
+        self.ai_fast.setChecked(str(self.preferences.value("ai_fast", "false")).lower() == "true")
+        self.ai_fast.setToolTip("Para PC com placa de vídeo dedicada, câmera e monitor de 120 Hz. O tratamento "
+                                "completo roda em paralelo numa cópia reduzida e vira um mapa suave de ganho e "
+                                "cor; cada quadro exibido só recebe esse mapa, na GPU. Todo pixel vem do quadro "
+                                "atual da câmera. Nesta taxa ficam de fora: redução de ruído temporal, remoção "
+                                "de partículas e estabilização. Sem GPU dedicada funciona, mas dificilmente "
+                                "passa de 30–60 fps em 1080p. Vale para a IA e para o Clássico; no Clássico só entra "
+                                "em ação quando há placa de vídeo dedicada.")
+        self.ai_fast.toggled.connect(self.update_settings)
+        self.ai_fast.toggled.connect(lambda on: self.preferences.setValue("ai_fast", "true" if on else "false"))
         self.enabled = QCheckBox("Aplicar melhoria  [Espaço]")
         self.enabled.setChecked(True)
         controls.addRow(self.enabled)
         controls.addRow(self.stabilize)
+        controls.addRow(self.ai_fast)
         self.stabilize.toggled.connect(self.update_settings)
         self.ai_section = Section("Ajustes finos da IA")
         ai = self.ai_section.form
@@ -549,17 +561,6 @@ class Window(QMainWindow):
         self.ai_realtime.setChecked(True)
         self.ai_realtime.setToolTip("Analisa em paralelo e reaplica correções com verificação de movimento. Quando a correção neural não serve, usa a restauração temporal, se ativada; caso contrário mostra o original. Desmarque para analisar cada quadro exibido.")
         ai.addRow(self.ai_realtime)
-        self.ai_fast = QCheckBox("Taxa alta: meta 120 fps (GPU)")
-        self.ai_fast.setChecked(str(self.preferences.value("ai_fast", "false")).lower() == "true")
-        self.ai_fast.setToolTip("Para PC com placa de vídeo dedicada, câmera e monitor de 120 Hz. O tratamento "
-                                "completo roda em paralelo numa cópia reduzida e vira um mapa suave de ganho e "
-                                "cor; cada quadro exibido só recebe esse mapa, na GPU. Todo pixel vem do quadro "
-                                "atual da câmera. Nesta taxa ficam de fora: redução de ruído temporal, remoção "
-                                "de partículas e estabilização. Sem GPU dedicada funciona, mas dificilmente "
-                                "passa de 30–60 fps em 1080p.")
-        ai.addRow(self.ai_fast)
-        self.ai_fast.toggled.connect(self.update_settings)
-        self.ai_fast.toggled.connect(lambda on: self.preferences.setValue("ai_fast", "true" if on else "false"))
         self.perf_extra = QCheckBox("Economia extra (níveis 4 e 5)")
         self.perf_extra.setChecked(False)
         self.perf_extra.setToolTip("Para PCs muito fracos: fusão temporal mais leve quando o vídeo não acompanha. "

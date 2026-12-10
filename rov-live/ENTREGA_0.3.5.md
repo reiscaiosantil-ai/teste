@@ -246,6 +246,31 @@ Diferença de imagem em relação à 0.3.24: média de 1 nível em 255, 99,9% do
 
 Medidor: `benchmark_live.py --classico`. Testes: 130 passam (4 novos em `test_classico_0325.py`). Não executado no Windows.
 
+## 0.3.26 — Clássico pela placa de vídeo; resultados medidos no PC do operador
+
+### Medições no PC do operador (0.3.25, Windows 11, Intel 4 núcleos/8 threads, GeForce MX350 2 GB, vídeo de teste provavelmente de 50 fps)
+
+| Modo | 960×540 | 1920×1080 |
+|---|---|---|
+| IA, normal | 17 fps (96 ms) | 11 fps (138 ms) |
+| IA, Taxa alta, etapa por quadro na CPU | 36 fps (24,5 ms) | 9 fps (106 ms) |
+| IA, Taxa alta, etapa por quadro na GPU | 50 fps (10,3 ms) | 25 fps (29 ms) |
+| Clássico (0.3.25) | 49 fps (17,9 ms) | 15 fps (62 ms) |
+
+A correção da 0.3.24 foi confirmada: nenhuma variante encerrou o programa. 60 fps neste PC só em 960×540; a MX350 não sustenta 1080p a 60.
+
+### Mudança
+
+- A opção passa a se chamar "Taxa alta (placa de vídeo)" e fica nos controles principais de 02 TRATAMENTO, valendo para IA e Clássico.
+- No Clássico com a opção ligada, o tratamento clássico roda numa cópia 640×360 (até 30 vezes por segundo), vira o mesmo tipo de mapa afim local, e a GPU aplica o mapa em cada quadro. Só entra em ação se a etapa por quadro estiver de fato na GPU; sem GPU o clássico direto continua sendo usado (é mais rápido na CPU).
+- Ajuste do mapa mais fechado para o clássico (raio 2, eps 10), porque o contraste local varia em distâncias menores.
+
+Fidelidade medida aqui, na parte suave da mudança (a aparência): 90% reproduzida numa cena sintética de 1080p, 67% numa textura fina desfavorável. O ruído de pixel é amplificado de forma diferente (mais suave). O contraste local fica menos marcado que no clássico direto.
+
+Estimativa para a MX350, pelos tempos já medidos da etapa por quadro: cerca de 10 ms em 960×540 e 29 ms em 1920×1080. NÃO medido com o clássico; medir com `benchmark_live.py --classico --rapido`.
+
+Testes: 132 passam. Não executado no Windows nem com GPU.
+
 ## 4. Como atualizar no pendrive (offline)
 
 1. Feche o ROV Live.
